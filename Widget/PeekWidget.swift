@@ -112,6 +112,11 @@ struct Personal: WidgetConfigurationIntent {
     @Parameter(title: "Sync with App", default: true) var syncWithApp: Bool
     @Parameter(title: "Shuffle favorites (small and medium)", default: false) var shuffle: Bool
     @Parameter(title: "Favorite member") var member: FavoriteMember?
+    @Parameter(title: "Choose individually", default: false) var chooseIndividually: Bool
+    @Parameter(title: "Member 1") var firstMember: FavoriteMember?
+    @Parameter(title: "Member 2") var secondMember: FavoriteMember?
+    @Parameter(title: "Member 3") var thirdMember: FavoriteMember?
+    @Parameter(title: "Member 4") var fourthMember: FavoriteMember?
     @Parameter(title: "Position (group for large)", default: 1) var position: Int
     @Parameter(title: "Discord IDs (large: up to 4, comma-separated)") var user: String?
     @Parameter(title: "Custom API URL (optional)") var source: String?
@@ -121,10 +126,23 @@ struct Personal: WidgetConfigurationIntent {
         When(\.$syncWithApp, .equalTo, true) {
             Switch(.widgetFamily) {
                 Case(.systemLarge) {
-                    Summary {
-                        \.$syncWithApp
-                        \.$position
-                        \.$language
+                    When(\.$chooseIndividually, .equalTo, true) {
+                        Summary {
+                            \.$syncWithApp
+                            \.$chooseIndividually
+                            \.$firstMember
+                            \.$secondMember
+                            \.$thirdMember
+                            \.$fourthMember
+                            \.$language
+                        }
+                    } otherwise: {
+                        Summary {
+                            \.$syncWithApp
+                            \.$chooseIndividually
+                            \.$position
+                            \.$language
+                        }
                     }
                 }
                 DefaultCase {
@@ -173,8 +191,14 @@ struct ActivityProvider: AppIntentTimelineProvider {
         let settings = configuration.syncWithApp ? WidgetStore.read() : nil
         let large = context.family == .systemLarge
         let selected = large || configuration.shuffle ? nil : configuration.member?.id
-        let input = settings?.activity(large: large, position: configuration.position, memberID: selected)
-            ?? WidgetInput(configuration.user ?? "", fallback: configuration.source ?? "")
+        let individual = large && configuration.syncWithApp && configuration.chooseIndividually
+        let picks: [String]? = individual
+            ? [configuration.firstMember, configuration.secondMember,
+               configuration.thirdMember, configuration.fourthMember].compactMap { $0?.id }
+            : nil
+        let input = settings?.activity(large: large, position: configuration.position,
+                                       memberID: selected, largeMemberIDs: picks)
+            ?? (individual ? WidgetInput("") : WidgetInput(configuration.user ?? "", fallback: configuration.source ?? ""))
         if context.isPreview && input.target.isEmpty { return placeholder(in: context) }
         let list = await ActivityList.load(input.target, large: context.family == .systemLarge) {
             await Profile.fetch($0, source: input.source)
@@ -182,7 +206,7 @@ struct ActivityProvider: AppIntentTimelineProvider {
         return ActivityEntry(date: .now, fetched: .now, list: list,
                              language: settings?.displayLanguage(configuration.language) ?? configuration.language,
                              privateSource: !input.source.isEmpty, linked: settings != nil,
-                             needsSelection: settings != nil && selected != nil && input.target.isEmpty)
+                             needsSelection: settings != nil && (individual || selected != nil) && input.target.isEmpty)
     }
     private func entries(_ first: ActivityEntry, until next: Date = .distantFuture) -> [ActivityEntry] {
         let changes = first.list.changes(after: first.date).filter { $0 < next }.map {
@@ -239,7 +263,12 @@ struct ActivityContent: View {
     let entry: ActivityEntry
     var body: some View {
         Group {
-            if entry.needsSelection {
+            if entry.needsSelection && family == .systemLarge {
+                Label(entry.language("「ウィジェットを編集」でお気に入りから最大4人を選択",
+                                     "Choose up to four favorites in Edit Widget"),
+                      systemImage: "person.2.fill")
+                    .cordFont(.headline).foregroundStyle(.white).padding()
+            } else if entry.needsSelection {
                 Label(entry.language("ウィジェットを編集して選び直す", "Edit Widget to choose another favorite"),
                       systemImage: "person.crop.circle.badge.questionmark")
                     .cordFont(.headline).foregroundStyle(.white).padding()

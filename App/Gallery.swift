@@ -133,9 +133,13 @@ struct Gallery: View {
                                            "In Edit Widget, turn off Shuffle Favorites and choose a name under Favorite member."))
                                     Text(l("「ウィジェットを編集」で「お気に入りをランダム表示」をオンにすると、約5分ごとに表示する人が替わります。切り替え時刻はiOSが調整します。",
                                            "Enable Shuffle Favorites in Edit Widget to rotate people at roughly five-minute intervals. iOS controls the timing."))
-                                } else if idList.count > ActivityList.limit {
-                                    Text(l("大サイズは4人ずつ表示します。ウィジェットの編集で「表示位置」を\(page + 1)にすると、この組を表示します。",
-                                           "Large shows four at a time. Set Position to \(page + 1) in Edit Widget to show this group."))
+                                } else {
+                                    Text(l("「ウィジェットを編集」で「個別に選ぶ」をオンにすると、お気に入りから最大4人を名前で選べます。オンラインの人から順に表示します。",
+                                           "Turn on Choose individually in Edit Widget to pick up to four favorites by name. Online members appear first."))
+                                    if idList.count > ActivityList.limit {
+                                        Text(l("この組を表示するには「個別に選ぶ」をオフにし、「表示位置」を\(page + 1)にします。",
+                                               "To show this group, turn off Choose individually and set Position to \(page + 1)."))
+                                    }
                                 }
                             } else {
                                 Text(l("サーバーを追加すると、アプリの設定を使います。オンラインを優先し、同じ区分では★を先に表示します。",

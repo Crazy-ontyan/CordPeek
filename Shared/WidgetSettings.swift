@@ -33,11 +33,14 @@ struct WidgetSettings: Codable, Equatable {
     // Optional for snapshots saved before the widget supported name selection.
     var names: [String: FavoriteName]? = nil
 
-    func activity(large: Bool, position: Int, memberID: String? = nil) -> WidgetInput {
-        if !large, let memberID {
-            // A removed favorite must never silently switch to another person.
-            let valid = Profile.validID(memberID) && favorites.contains(memberID)
-            return WidgetInput(valid ? memberID : "", fallback: source)
+    func activity(large: Bool, position: Int, memberID: String? = nil, largeMemberIDs: [String]? = nil) -> WidgetInput {
+        // nil keeps the existing group. An empty individual selection must stay empty.
+        if let requested = large ? largeMemberIDs : memberID.map({ [$0] }) {
+            var seen = Set<String>()
+            let selected = requested.prefix(large ? ActivityList.limit : 1).filter {
+                Profile.validID($0) && favorites.contains($0) && seen.insert($0).inserted
+            }
+            return WidgetInput(selected.joined(separator: ","), fallback: source)
         }
         let width = large ? ActivityList.limit : 1
         let slot = position > 0 && position <= (favorites.count + width - 1) / width ? position - 1 : 0

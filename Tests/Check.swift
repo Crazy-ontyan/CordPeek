@@ -215,6 +215,15 @@ struct Check {
         precondition(shared.activity(large: true, position: 1, memberID: ids[2]).target == firstPage.target)
         let otherID = "987654321098765432"
         precondition(shared.activity(large: false, position: 1, memberID: otherID).target.isEmpty)
+        // Individual large widgets can mix groups without filling empty slots.
+        let picks = [ids[5], ids[0], ids[4], ids[2]]
+        let custom = shared.activity(large: true, position: 2, memberID: ids[1], largeMemberIDs: picks)
+        precondition(custom.target == picks.joined(separator: ",") && custom.source == source)
+        let partial = shared.activity(large: true, position: 1, largeMemberIDs: [ids[3], ids[3], otherID, ids[1]])
+        precondition(partial.target == [ids[3], ids[1]].joined(separator: ","))
+        precondition(shared.activity(large: true, position: 1, largeMemberIDs: []).target.isEmpty)
+        precondition(shared.activity(large: true, position: 1, largeMemberIDs: ids).target == firstPage.target)
+        precondition(shared.activity(large: false, position: 2, largeMemberIDs: picks).target == ids[1])
         let roster = """
         {"name":"Guild","presence_count":1,"channels":[],"members":[
           {"id":"\(ids[2])","username":"あお","bot":false},
@@ -237,6 +246,9 @@ struct Check {
                                        serverSource: "", label: "", filter: "", shortcut: false, language: "ja")
         precondition(reordered.activity(large: false, position: 2, memberID: ids[2]).target == ids[2])
         precondition(reordered.activity(large: false, position: 2, memberID: ids[1]).target.isEmpty)
+        let remaining = reordered.activity(large: true, position: 1, largeMemberIDs: picks)
+        precondition(remaining.target == [ids[0], ids[2]].joined(separator: ","))
+        precondition(reordered.activity(large: true, position: 1, largeMemberIDs: [ids[5]]).target.isEmpty)
         precondition(WidgetStore.save(reordered, to: url))
         precondition(WidgetStore.read(from: url)?.names?[ids[1]] == nil)
         precondition(shared.server(second: false).source == shared.serverSource)

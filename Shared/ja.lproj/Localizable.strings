@@ -20,6 +20,11 @@
 "Sync with App" = "アプリと自動連携";
 "Favorite" = "お気に入り";
 "Favorite member" = "表示する人";
+"Choose individually" = "個別に選ぶ";
+"Member 1" = "1人目";
+"Member 2" = "2人目";
+"Member 3" = "3人目";
+"Member 4" = "4人目";
 "Choose another favorite" = "お気に入りから選び直す";
 "Favorite · …%@" = "お気に入り · …%@";
 "Position (group for large)" = "表示位置（大はグループ番号）";
