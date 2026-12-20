@@ -1,50 +1,123 @@
+<div align="center">
+
+<img src="App/Brand.xcassets/PeekMark.imageset/PeekMark.svg" width="96" height="96" alt="CordPeek">
+
 # CordPeek
 
-iOS 17以降のiPhone向けの個人用WidgetKitアプリです。日本語・英語・自動切り替えに対応します。ウィジェット編集画面の項目名はiOSの言語に従います。
+**Discordの友だちが遊んでいるゲームや聴いている曲を、iPhoneのホーム画面で。**<br>
+CordPeekは、ボイスチャンネルの参加者も確認できる非公式のDiscordウィジェットです。
 
-## タブの動き
+[![Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml/badge.svg?branch=main)](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml)
+[![iOS 17+](https://img.shields.io/badge/iOS-17%2B-25262E?logo=apple&logoColor=white)](project.yml)
+[![SwiftUI](https://img.shields.io/badge/SwiftUI-F05138?logo=swift&logoColor=white)](App)
+[![WidgetKit](https://img.shields.io/badge/WidgetKit-5554DC)](Widget)
+[![GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-00694F)](LICENSE)
 
-[60fpsの操作動画](CordPeek-LiquidGlass.mp4) と [タップ・ドラッグできる見本](CordPeek-App.html) はブラウザ版です。iOS 26以降はシステムのLiquid Glassタブバー、iOS 17・18は標準マテリアルとばねの動きによる互換表示です。iOS版のアニメーション速度はシステム設定などで変わります。
+**[IPAの入手](#download) · [ウィジェットの設定](#setup) · [データの扱い](#privacy) · [ビルド](#build) · [English](README.en.md)**
 
-## アプリの使い方
+<img src="docs/cover-ja.png" width="100%" alt="大サイズの4人のアクティビティ一覧、小サイズの個人とサーバー、中サイズの通話メンバー">
 
-[オフラインの操作見本](CordPeek-App.html)で4タブや言語の切り替えを確認できます。通信やIDの登録はアプリ本体で行います。
+<sub>サンプルデータを使って、ウィジェットのSwiftUIビューを並べたプレビューです。</sub>
 
-- ホームの＋でお気に入りを4人まで保存します。下に引いて更新できます。
-- サーバーの＋で2件まで登録できます。公開情報から通話中のチャンネルを優先して最大8件、参加者は各5人まで表示します。
-- ウィジェットで種類とサイズを選び、IDをコピーします。ホーム画面へはiOSのウィジェット追加操作を使います。
-- 設定で日英・自動、アクセントカラー、取得先を変更できます。ライト・ダークはiPhoneの設定に従います。
+</div>
 
-### 自分のBot用APIを使う場合
+## できること
 
-初期値はLanyardです。別の取得先には自分で管理するHTTPSのベースURLを入力します。保存時と起動・更新時に登録済みIDを送信します。例えば https://example.org/v1/users を指定すると GET /v1/users/{ID} を呼び出します。認証ヘッダーを付けない仕様です。個人用データを公開せず、アクセス制御されたプライベートネットワークで運用してください。Botトークンはサーバー内で保管してください。サーバープログラムはこのパッケージに含まれません。
+| サイズ | アクティビティ | サーバー |
+| --- | --- | --- |
+| 小 | 1人のゲーム名、経過時間、Spotifyの曲名 | 1件のバナーまたは2件のオンライン人数 |
+| 中 | ゲームの詳細、ジャケット、アーティスト、再生位置 | 通話中のチャンネルと参加者 |
+| 大 | お気に入りを最大4人まで一覧表示 | 公開メンバーを名前で絞り込み（最大5人） |
 
-応答形式は [Lanyard](https://github.com/Phineas/lanyard) と同じです。data に discord_user（id と username）、discord_status、activities、listening_to_spotify、任意の spotify を返します。時刻はミリ秒です。IDの一致を確認します。ウィジェットにもIDを登録する前に「自分のAPIのURL」を指定してください。空欄のままだとLanyardを使用します。
+- ゲーム名とSpotifyの曲名を同時に表示できます。画像や経過時間は、ゲームや曲の情報に含まれる場合に表示します。
+- 中サイズのサーバーウィジェットから通話中のチャンネルを開けます。参加はDiscord側で選べます。
+- アプリは日本語・英語とライト・ダーク表示に対応します。ウィジェットごとに言語を選べます。
 
-## GitHub Actions で未署名IPAを作る
+**受信箱はデザイン見本です。** DMや未読数の取得、既読操作には対応していません。
 
-1. [CordPeekのBuild IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) を開きます。main にアプリ、ウィジェット、テスト、ビルド設定の変更をプッシュすると自動で実行します。
-2. 手動で作るときは Run workflow から main を選択します。署名用の証明書やDiscordの認証情報は不要です。リポジトリに個人のIDやトークンを追加しないでください。
-3. 成功した実行の Artifacts から CordPeek をダウンロードし、ZIPを展開します。
-4. CordPeek.ipa をiPhoneの「ファイル」へ保存します。SideStoreの My Apps で ＋ を押して選び、拡張機能の削除を尋ねられたら保持します。アプリ本体とウィジェット拡張の2つのApp IDを使用します。
-5. アプリを一度起動してプレビューを確認します。ホーム画面の編集から CordPeek を追加し、長押し →「ウィジェットを編集」でIDや言語を指定します。プレビューの保存値はウィジェットと独立しています。
+## アプリの画面
 
-Macで作る場合はXcode 26以降とXcodeGenをインストールして bash build.sh を実行します。出力は build/CordPeek.ipa です。
+<p align="center">
+  <a href="docs/screens/home-ja.png"><img src="docs/screens/home-ja.png" width="23%" alt="ホーム"></a>
+  <a href="docs/screens/servers-ja.png"><img src="docs/screens/servers-ja.png" width="23%" alt="サーバー"></a>
+  <a href="docs/screens/widgets-ja.png"><img src="docs/screens/widgets-ja.png" width="23%" alt="ウィジェット"></a>
+  <a href="docs/screens/settings-ja.png"><img src="docs/screens/settings-ja.png" width="23%" alt="設定"></a>
+</p>
 
-## 表示内容
+iPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。画像を選ぶと拡大できます。 [ライトモードを見る](docs/screens/light-ja.png)
 
-- Activity（小・中）では本人が[Lanyard](https://github.com/Phineas/lanyard)で公開しているDiscordユーザーIDを指定します。標準の取得先はapi.lanyard.restです。Lanyardに参加すると他の人もその情報を取得できます。空欄ではサンプルだけを表示します。自分のDiscordトークンやBotトークンは不要です。
-- Activity（大）では最大4人のゲーム・経過時間・Spotifyを同時に確認できます。ホームでIDをカンマか改行で区切って保存し、「ウィジェット」→「アクティビティ」→「大」を選びます。IDをコピーし、ホーム画面でCordPeekの「アクティビティ」大サイズを追加して「ウィジェットを編集」のDiscord ID欄に貼り付けます。先頭から重複を除いた4人までを表示し、小・中サイズは先頭1人だけを使います。全員分が空欄なら見本になります。取得できなかった人は入力順の番号と理由を表示します。
-- ゲームの開始時刻がある場合は経過時間を表示します。Spotifyはジャケット、曲名、アーティスト、進捗を表示します。終了時刻に表示を切り替える予定を登録します。更新を15分後に要求しますが、iOSが実際の時刻を決めます。曲の変更やゲーム終了がすぐに反映されない場合があります。アプリのホームを下に引くと最新情報を再取得できます。
-- ゲーム名の横に[Discordのアクティビティ画像](https://docs.discord.com/developers/events/gateway-events#activity-object-activity-assets)を表示します。内容はゲームが指定するため、マップなどの場合もあります。ゲーム画像はDiscordのCDNまたはメディアプロキシ、ジャケットはLanyardが返すSpotifyの画像URL（i.scdn.co）から読み込みます。画像が取得できない場合は汎用アイコンになります。空欄の見本と Preview.html では同梱したサンプル画像を使います。
-- Servers（小）はバナーまたは2件のサーバーを表示します。タップ先は1件目です。ロゴはサーバー名の先頭文字です。バナーはアプリ独自の背景です。
-- Servers（中）は指定した通話チャンネルに公開中の参加者がいればその部屋を、いなければ公開中で最も人数の多い通話を表示します。タップでDiscordのリンクを開きます。通話には自動参加しません。
-- Servers（大）は公開メンバーを名前順に最大5人表示します。名前の部分一致で絞り込めます。ゲーム名が公開データに含まれる場合だけ表示します。
-- Servers はサーバーIDか https://discord.com/channels/サーバーID/チャンネルID を指定します。公開ウィジェットが無効の場合は「ショートカットのみ」を使えます。公開化するとサーバー外からも情報を閲覧できるため管理者と確認してください。Discordが返すメンバーは最大100件で、通話人数も取得範囲に限られます。アバターはDiscord CDNから読み込みます。
-- Inbox（大）は表示見本です。メッセージ取得・既読操作はありません。
+<a id="download"></a>
 
-## 検証
+## IPAの入手とインストール
 
-build.sh は macOS で Tests/Check.swift を実行し、iOS実機向けビルド、拡張の同梱、IPAのZIP検査を行います。インストール後は空欄の見本、日英の切替、ID不正時のエラー、実サーバーでの取得、ウィジェットのタップ先を確認してください。SideStoreで設定共有に依存しないようApp Groupsを使っていません。
+**iOS 17以降のiPhone** に対応しています。配布しているIPAは未署名の開発版です。インストール時にご自身のAppleアカウントで署名します。
 
-[Discord公開ウィジェット仕様](https://docs.discord.com/developers/resources/guild#guild-widget-object) · [Appleの更新仕様](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date) · [SideStoreの設定共有についての報告](https://github.com/SideStore/SideStore/issues/1437)
+**[v0.1.0 · Build 2 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50601217915)** · [SHA-256](docs/build-2.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/035b5c8947d00a12ac29eba8a29f865d3665fb3d)
+
+1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 2の展開後のIPA** 用です。
+3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
+
+Build 2はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+
+<a id="setup"></a>
+
+## ウィジェットの設定
+
+まずはIDを空欄にして、サンプル表示を試せます。ユーザーIDやサーバーIDは、Discordの[開発者モード](https://support.discord.com/hc/ja/articles/206346498)をオンにするとコピーできます。
+
+### 友だちのゲームや曲を見る
+
+標準の取得先は [Lanyard](https://github.com/Phineas/lanyard) です。表示できるのは、本人がLanyardで公開している情報に限られます。自分のAPIを使う場合は、[接続手順](docs/custom-api.md)を先に確認してください。
+
+1. **ホーム → ＋** でDiscordのユーザーIDを入力します。複数人の場合はカンマか改行で区切り、最大4人まで保存できます。
+2. **ウィジェット → アクティビティ** でサイズを選び、**ID・リンクをコピー** をタップします。
+3. iPhoneのホーム画面にCordPeekを追加し、長押しして **ウィジェットを編集** からIDを貼り付けます。
+
+### サーバーの通話状況を見る
+
+**サーバー → ＋** から、サーバーIDまたはチャンネルリンクを登録します。**ウィジェット → サーバー** で表示を選び、同じようにIDを貼り付けます。小サイズで2件並べる場合は、編集画面で **2件表示** をオンにします。
+
+人数を表示するには、Discord側の[公開ウィジェット](https://docs.discord.com/developers/resources/guild#guild-widget-object)を有効にします。公開するとサーバー外からも情報を閲覧できます。非公開のまま使う場合は **ショートカットのみ** を選べます。
+
+<a id="privacy"></a>
+
+## データの扱いと更新
+
+> [!IMPORTANT]
+> アプリとホーム画面のウィジェットは設定を別々に保存します。独自APIを使う場合は、**IDを入力する前に各ウィジェットの取得先も設定**してください。URLが空欄だとIDはLanyardに送信されます。
+
+| 操作 | 送信先とデータ |
+| --- | --- |
+| アクティビティを更新 | Lanyardまたは指定したHTTPS APIにユーザーIDを送信 |
+| サーバー情報を更新 | Discordの公開APIにサーバーIDを送信 |
+| 画像を表示 | Discordの画像配信サービスやSpotifyの画像サーバーから取得 |
+
+登録したID、独自APIのURL、表示設定は端末に保存します。Discordのパスワード、ユーザートークン、Botトークンの入力は不要です。Lanyardで公開した情報は、ユーザーIDを知る第三者も取得できます。
+
+ウィジェットの[更新時刻はiOSが決めます](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)。経過時間が動いていても、曲の変更やゲーム終了の反映が遅れる場合があります。アプリではホームやサーバー画面を下に引いて再取得できます。
+
+<a id="build"></a>
+
+## ソースからビルド
+
+macOSでXcode 26以降を選択し、[Homebrew](https://brew.sh/)から[XcodeGen](https://github.com/yonaskolb/XcodeGen)をインストールします。
+
+```sh
+git clone https://github.com/Crazy-ontyan/CordPeek.git
+cd CordPeek
+brew install xcodegen
+bash build.sh
+```
+
+[ビルドスクリプト](build.sh)はテスト、Releaseビルド、[IPAの検査](Tests/check_ipa.py)を実行し、`build/CordPeek.ipa` を生成します。Macがない場合はフォーク先でGitHub Actionsを有効にし、**Actions → Build IPA → Run workflow** を実行できます。
+
+## 不具合報告・開発への参加
+
+[Issues](https://github.com/Crazy-ontyan/CordPeek/issues) にiOSのバージョン、ビルド番号、表示サイズ、再現手順を添えてください。画像を添付するときは、ユーザーIDや非公開のチャンネル名、APIのURLを隠してください。プルリクエストには、変更点と確認した動作を記載してください。
+
+## ライセンス
+
+CordPeekは **[GNU General Public License v3.0 only](LICENSE)**（`GPL-3.0-only`）で公開しています。再配布時は、ライセンス本文と[第三者の権利・クレジット](THIRD_PARTY_NOTICES.md)をご確認ください。
+
+CordPeekは独立した非公式プロジェクトです。Discord、Spotify、Appleによる提供・承認を受けたものではありません。
