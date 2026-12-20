@@ -1,0 +1,62 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+out="$PWD/build/previews"
+mkdir -p "$out"
+work="$(mktemp -d)"
+cp -R App Shared Widget project.yml "$work/"
+cp Tools/Previews/WidgetBoard.swift "$work/App/"
+cd "$work"
+# Select a starting tab and export a SwiftUI contact sheet in this copy only.
+python3 - <<'PY'
+from pathlib import Path
+p = Path("App/PeekApp.swift")
+s = p.read_text()
+assert s.count("@State private var selected = CordTab.home") == 1
+assert s.count("RootView().onOpenURL") == 1
+s = s.replace("@State private var selected = CordTab.home",
+              '@State private var selected = CordTab(rawValue: UserDefaults.standard.integer(forKey: "previewTab")) ?? .home')
+s = s.replace("RootView().onOpenURL", 'RootView().task { if UserDefaults.standard.bool(forKey: "exportCover") { try? renderReadmeCover() } }.onOpenURL')
+p.write_text(s)
+PY
+
+runtime=com.apple.CoreSimulator.SimRuntime.iOS-26-2
+device=$(xcrun simctl create CordPeekPreview com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")
+trap 'xcrun simctl delete "$device" || true' EXIT
+xcrun simctl boot "$device"
+xcodegen generate
+xcodebuild -quiet -project CordPeek.xcodeproj -scheme CordPeek -configuration Debug \
+    -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$work/DerivedData" build
+xcrun simctl bootstatus "$device" -b
+app="$work/DerivedData/Build/Products/Debug-iphonesimulator/CordPeek.app"
+bundle=dev.personal.discordpeek
+xcrun simctl install "$device" "$app"
+xcrun simctl status_bar "$device" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+for lang in ja en; do
+    locale=ja_JP
+    if [[ "$lang" == en ]]; then locale=en_US; fi
+    xcrun simctl ui "$device" appearance dark
+    tab=0
+    for screen in home servers widgets settings light; do
+        exportCover=NO
+        if [[ "$screen" == home ]]; then exportCover=YES; fi
+        if [[ "$screen" == light ]]; then
+            xcrun simctl ui "$device" appearance light
+            tab=0
+        fi
+        echo "Capturing $lang / $screen"
+        xcrun simctl launch --terminate-running-process "$device" "$bundle" \
+            -AppleLanguages "($lang)" -AppleLocale "$locale" -language "$lang" -previewTab "$tab" -exportCover "$exportCover"
+        sleep 4
+        xcrun simctl io "$device" screenshot "$out/$screen-$lang.png"
+        if [[ "$screen" == home ]]; then
+            container=$(xcrun simctl get_app_container "$device" "$bundle" data)
+            if [[ -f "$container/Documents/cover.png" ]]; then
+                mv "$container/Documents/cover.png" "$out/cover-$lang.png"
+            fi
+        fi
+        tab=$((tab+1))
+    done
+done
+test -s "$out/cover-ja.png"
+test -s "$out/cover-en.png"
