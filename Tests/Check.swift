@@ -284,10 +284,13 @@ struct Check {
         precondition(RosterActivity.usersURL("") == nil)
         precondition(RosterActivity.usersURL("https://example.org/unrelated") == nil)
         precondition(RosterActivity.usersURL("https://example.org/v1/guilds")?.absoluteString == "https://example.org/v1/users")
-        let members = (0..<6).map { i in
-            Guild.Member(channel_id: nil, avatar_url: nil, username: "Example",
-                         status: i == 1 ? "offline" : "online", game: i == 2 ? .init(name: "Game") : nil,
-                         id: String(123456789012345670 + i), bot: i == 4)
+        var members: [Guild.Member] = []
+        for i in 0..<6 {
+            let playing: Guild.Member.Game? = i == 2 ? .init(name: "Game") : nil
+            let memberID = String(123456789012345670 + i)
+            let state = i == 1 ? "offline" : "online"
+            members.append(Guild.Member(channel_id: nil, avatar_url: nil, username: "Example",
+                                        status: state, game: playing, id: memberID, bot: i == 4))
         }
         precondition(RosterActivity.lookups(members, limit: 3).map { $0.0 } == [0])
         precondition(RosterActivity.lookups(members, limit: 5).map { $0.0 } == [0, 3])
