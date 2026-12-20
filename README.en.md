@@ -46,7 +46,7 @@ An unofficial iPhone widget for public Discord activity and server information.
   <a href="docs/screens/settings-en.png"><img src="docs/screens/settings-en.png" width="23%" alt="Settings"></a>
 </p>
 
-Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Build 2. Build 5 shows setup instructions on first launch. Select an image to view it at full size. [View Home in light mode](docs/screens/light-en.png)
+Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Build 2. Build 6 shows setup instructions on first launch. Select an image to view it at full size. [View Home in light mode](docs/screens/light-en.png)
 
 <a id="download"></a>
 
@@ -54,13 +54,13 @@ Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Bui
 
 CordPeek requires an **iPhone running iOS 17 or later**. The development build is an unsigned IPA that you sign yourself.
 
-**[v0.3.0 · Build 5](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50618758338)** · [SHA-256](docs/build-5.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/1c4153d1843348d69fe881bfa83b9472961196f5)
+**[v0.4.0 · Build 6](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50619941217)** · [SHA-256](docs/build-6.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/bcff3d0b5bcfc2e23f7443e9ee119552602af84b)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 5 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 6 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 5 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 6 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -71,8 +71,11 @@ Build 5 passed the GitHub Actions build and package checks, including verificati
 Follow the [bot setup guide](Bot/README.md#en) to connect Discord and Tailscale. Neither Lanyard nor the public Discord widget is required.
 
 1. Enter the bot’s HTTPS address in **Home → Connect Bot**.
-2. Choose **Test Connection → Import and Save** to set up to four favorites and your first server.
-3. In **Widgets**, select the layout and tap **Copy Source and IDs**. Long press the Home Screen widget and paste the entire value in the ID field under **Edit Widget**.
+2. Choose **Test Connection → Import and Save** to connect the server. Skip this if the bot is already connected.
+3. Open **Servers → Members** and tap **☆** beside a name to see their activity on **Home**. Tap **★** to remove them. No user ID entry or bot restart is needed.
+4. In **Widgets**, select the layout and tap **Copy Source and IDs**. Long press the Home Screen widget and paste the entire value in the ID field under **Edit Widget**. With five or more favorites, choose a group of up to four for each large widget.
+
+Favorites are stored on each iPhone. To change the people in an existing widget, copy and paste its settings again.
 
 ### With public APIs
 

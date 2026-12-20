@@ -45,7 +45,7 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
   <a href="docs/screens/settings-ja.png"><img src="docs/screens/settings-ja.png" width="23%" alt="設定"></a>
 </p>
 
-Build 2の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。Build 5では未設定時に接続方法を表示します。画像を選ぶと拡大できます。 [ライトモードを見る](docs/screens/light-ja.png)
+Build 2の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。Build 6では未設定時に接続方法を表示します。画像を選ぶと拡大できます。 [ライトモードを見る](docs/screens/light-ja.png)
 
 <a id="download"></a>
 
@@ -53,13 +53,13 @@ Build 2の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで�
 
 **iOS 17以降のiPhone** に対応しています。配布しているIPAは未署名の開発版です。インストール時にご自身のAppleアカウントで署名します。
 
-**[v0.3.0 · Build 5 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50618758338)** · [SHA-256](docs/build-5.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/1c4153d1843348d69fe881bfa83b9472961196f5)
+**[v0.4.0 · Build 6 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50619941217)** · [SHA-256](docs/build-6.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/bcff3d0b5bcfc2e23f7443e9ee119552602af84b)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 5の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 6の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 5はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 6はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 
@@ -70,8 +70,11 @@ Build 5はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 [Botの設置手順](Bot/README.md) に沿って、DiscordとTailscaleに接続します。LanyardとDiscordの公開ウィジェットは不要です。
 
 1. **ホーム → Botに接続** でBotのHTTPSアドレスを入力します。
-2. **接続を確認 → 読み込んで保存** で対象者（最大4人）と1件目のサーバーを登録します。
-3. **ウィジェット** で種類とサイズを選び、**取得先とIDをまとめてコピー** します。ホーム画面でウィジェットを長押しして **ウィジェットを編集** を選び、ID欄にそのまま貼り付けます。
+2. **接続を確認 → 読み込んで保存** でサーバーを登録します。すでに同じBotを使っている場合、再接続は不要です。
+3. **サーバー → メンバー** で名前の横の **☆** をタップします。**ホーム** にアクティビティが表示されます。**★** をもう一度タップすると解除できます。追加・解除にユーザーIDの入力やBotの再起動は不要です。
+4. **ウィジェット** で種類とサイズを選び、**取得先とIDをまとめてコピー** します。ホーム画面でウィジェットを長押しして **ウィジェットを編集** を選び、ID欄にそのまま貼り付けます。お気に入りが5人以上の場合、大サイズは4人ずつ表示範囲を選べます。
+
+お気に入りはiPhoneごとに保存されます。すでに設置したウィジェットの表示メンバーを変えるには、設定をもう一度コピーして貼り付けてください。
 
 ### 公開APIを使う
 
