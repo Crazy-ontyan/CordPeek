@@ -31,10 +31,11 @@ An unofficial iPhone widget for public Discord activity and server information.
 
 - Home shows all current activities. Activity widgets show up to two per person, prioritizing games, music, then statuses. Artwork, details, and elapsed time depend on what’s shared.
 - With the bot connected, medium and large Servers widgets show one detail per member in order of priority — game, music, then online status. For music shared on Discord by Spotify, BitChord, or another player, the widget shows the track title or, if missing, the artist. Long titles end in an ellipsis. Custom statuses stay hidden.
-- With the bot connected, search all members in Servers, including offline users. Bots appear separately. Server icons load through the bot, with initials as a fallback.
+- With the bot connected, search all members in Servers, including offline users. Bots appear separately. Long names end in an ellipsis to leave room for status and activity.
+- The bot supplies server icons and banners. The Servers tab and widgets show static banners. Missing banners use a solid color. Missing icons use initials.
 - Favorites also support streaming, watching, listening, competing and custom statuses.
 - Online members (including idle and busy) appear first. Favorites lead each group. Small server widgets show online avatars.
-- The app follows your iPhone’s light or dark appearance. Choose English or Japanese for each widget.
+- Choose **System**, **Light**, or **Dark** in **Settings → Theme**. The app remembers your choice across launches. Widgets keep their dark appearance and can each use English or Japanese.
 
 **Inbox is a mockup.** It uses sample messages and cannot read DMs, fetch unread counts, or mark messages as read.
 
@@ -55,13 +56,13 @@ Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Bui
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.6.0 · Build 9](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50635620731)** · [SHA-256](docs/build-9.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/a1055229c99d0acb913ea79ed042fdf5a2a72f91)
+**[v0.7.1 · Build 12](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50636929989)** · [SHA-256](docs/build-12.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/5945396909e6e5757b28daab71edf57adc628750)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 9 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 12 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 9 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 12 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -82,7 +83,8 @@ Long press a widget and choose **Edit Widget**.
 
 - For **small and medium Activity**, enable **Sync with App**, turn off **Shuffle favorites**, and choose a name under **Favorite member**. The widget follows the same person even if the list order changes. If you remove that favorite, return here to choose someone else.
 - Enable **Shuffle favorites** to request a change roughly every five minutes. When the bot supplies status, online members appear first in each cycle. A single favorite stays visible.
-- **Large Activity** uses Position to select a group of four, with online favorites first inside the group.
+- For **large Activity**, enable **Sync with App** and **Choose individually**, then pick names in **Member 1** through **Member 4**. Each widget can have its own selection. Empty slots, duplicates, and people removed from favorites are skipped. Online members appear first among those selected.
+- To use groups again, turn off **Choose individually**. Set **Position** to 1 for the first four favorites, 2 for the next four, and so on.
 - **Servers** defaults to the first server. Enable **Show Second Server** to switch, or **Two Servers** for both on the small widget.
 - To pin settings manually, turn off **Sync with App** and copy the value from **Pin manually** in CordPeek.
 
