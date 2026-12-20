@@ -43,6 +43,25 @@ struct ServerIcon: View {
     }
 }
 
+struct ServerBanner: View {
+    let server: Peek
+
+    var body: some View {
+        LinearGradient(colors: [.indigo, .purple, panel], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                if let image = server.banner {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                } else if let icon = server.icon {
+                    Image(decorative: icon, scale: 1).resizable().scaledToFill()
+                        .scaleEffect(1.15).blur(radius: 14)
+                } else if server.demo, let sample = UIImage(named: "NightRidge") {
+                    Image(uiImage: sample).resizable().scaledToFill()
+                }
+            }
+            .clipped().accessibilityHidden(true)
+    }
+}
+
 struct Card: View {
     let item: Peek
     var second: Peek = .second
@@ -75,24 +94,9 @@ struct Card: View {
 
     var banner: some View {
         ZStack {
-            LinearGradient(colors: [.indigo, .purple, panel], startPoint: .topLeading, endPoint: .bottomTrailing)
-            HStack {
-                Image(systemName: "sparkles").font(.title3)
-                Spacer()
-                Image(systemName: "cube.fill").font(.system(size: 42)).rotationEffect(.degrees(14))
-                    .foregroundStyle(.yellow, .purple)
-            }.padding(.horizontal, 12).opacity(0.55)
+            ServerBanner(server: item).overlay(.black.opacity(0.38))
             Text(item.name).cordFont(.headline, weight: .bold).shadow(radius: 4).padding(.horizontal, 8)
         }.frame(maxHeight: .infinity)
-    }
-
-    private func status(_ member: Guild.Member) -> String {
-        switch member.status {
-        case "online": return l("オンライン", "Online")
-        case "idle": return l("退席中", "Idle")
-        case "dnd": return l("取り込み中", "Do Not Disturb")
-        default: return l("オフライン", "Offline")
-        }
     }
 
     private func roster(compact: Bool) -> some View {
@@ -106,16 +110,22 @@ struct Card: View {
                 if item.notice == nil {
                     Text(l("\(item.online)人オンライン", "\(item.online) online"))
                         .foregroundStyle(.mint).font(.cord(size: compact ? 11 : 12, weight: .semibold))
+                        .layoutPriority(1)
                 }
                 if let reload { reload }
-            }.padding(.horizontal, 13).frame(height: compact ? 38 : 50).background(panel)
+            }.padding(.horizontal, 13).frame(height: compact ? 38 : 50)
+                .background {
+                    if item.banner != nil {
+                        ServerBanner(server: item).overlay(.black.opacity(0.62))
+                    } else { panel }
+                }
             if item.rows.isEmpty {
                 Text(item.notice?.title(l) ?? l("該当者なし", "No matches"))
                     .cordFont(.subheadline).frame(maxHeight: .infinity)
             }
             ForEach(item.rows.indices.prefix(limit), id: \.self) { index in
                 let member = item.rows[index]
-                HStack(spacing: compact ? 8 : 11) {
+                HStack(spacing: compact ? 6 : 8) {
                     Face(index: index, image: item.faces[index], size: compact ? 25 : 34)
                         .overlay(alignment: .bottomTrailing) {
                             Circle().fill(["idle": Color.yellow, "dnd": .red, "online": .green][member.status ?? ""] ?? .gray)
@@ -123,7 +133,8 @@ struct Card: View {
                                 .overlay(Circle().stroke(surface, lineWidth: 2))
                         }
                     Text(member.username ?? "—").font(.cord(size: compact ? 13 : 15, weight: .semibold))
-                        .layoutPriority(1)
+                        .lineLimit(1).truncationMode(.tail).minimumScaleFactor(1)
+                        .frame(minWidth: 38, alignment: .leading)
                     if member.starred(in: item.favorites) {
                         Image(systemName: "star.fill").font(.system(size: compact ? 10 : 12))
                             .foregroundStyle(.yellow).accessibilityLabel(l("お気に入り", "Favorite"))
@@ -140,10 +151,11 @@ struct Card: View {
                         }
                         .font(.cord(size: compact ? 11 : 13))
                         .foregroundStyle(activity.kind == .music ? Color.mint : Color(red: 0.69, green: 0.72, blue: 1))
-                        .frame(minWidth: 65, maxWidth: compact ? 136 : 145, alignment: .trailing)
+                        .frame(maxWidth: compact ? 136 : 145, alignment: .trailing)
+                        .layoutPriority(1)
                     } else {
-                        Text(status(member)).font(.cord(size: compact ? 11 : 13))
-                            .foregroundStyle(Color.white.opacity(0.72))
+                        Text(statusText(member.status, l)).font(.cord(size: compact ? 11 : 13))
+                            .foregroundStyle(Color.white.opacity(0.72)).minimumScaleFactor(1).layoutPriority(1)
                     }
                 }.padding(.horizontal, 14).frame(maxHeight: compact ? 44 : 56)
                     .accessibilityElement(children: .combine)

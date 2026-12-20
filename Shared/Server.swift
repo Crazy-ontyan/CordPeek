@@ -54,12 +54,21 @@ struct Guild: Decodable {
     let members: [Member]
     var member_favorites: Bool? = nil
     var icon_url: String? = nil
+    var banner_url: String? = nil
 
     func iconURL(for server: String) -> URL? {
-        guard let icon_url, let url = URL(string: icon_url),
+        assetURL(icon_url, folder: "icons", server: server)
+    }
+
+    func bannerURL(for server: String) -> URL? {
+        assetURL(banner_url, folder: "banners", server: server)
+    }
+
+    private func assetURL(_ raw: String?, folder: String, server: String) -> URL? {
+        guard let raw, let url = URL(string: raw),
               url.scheme == "https", url.host == "cdn.discordapp.com", url.port == nil,
               url.user == nil, url.password == nil, url.fragment == nil,
-              url.path.hasPrefix("/icons/\(server)/"), url.pathExtension == "png",
+              url.path.hasPrefix("/\(folder)/\(server)/"), url.pathExtension == "png",
               url.pathComponents.count == 4 else { return nil }
         return url
     }
@@ -178,6 +187,7 @@ struct RosterActivity: Equatable {
 struct Peek {
     var name: String
     var icon: CGImage? = nil
+    var banner: CGImage? = nil
     var online = 0
     var favorites = Set<String>()
     var partial = false
@@ -240,26 +250,26 @@ struct Peek {
         return cache
     }()
 
-    static func thumbnail(_ link: URL?) async -> CGImage? {
+    static func thumbnail(_ link: URL?, maxPixels: Int = 128) async -> CGImage? {
         guard let link, link.scheme == "https", let host = link.host,
               ["cdn.discordapp.com", "media.discordapp.net", "i.scdn.co"].contains(host),
               link.user == nil, link.password == nil else { return nil }
-        let key = link.absoluteString as NSString
+        let key = "\(maxPixels):\(link.absoluteString)" as NSString
         if let image = thumbnails.object(forKey: key) { return image }
         guard let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: link, timeoutInterval: 3)),
               (response as? HTTPURLResponse)?.statusCode == 200,
               data.count <= 5 * 1024 * 1024 else { return nil }
-        guard let image = decodeThumbnail(data) else { return nil }
+        guard let image = decodeThumbnail(data, maxPixels: maxPixels) else { return nil }
         thumbnails.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
         return image
     }
 
-    static func decodeThumbnail(_ bytes: Data) -> CGImage? {
+    static func decodeThumbnail(_ bytes: Data, maxPixels: Int = 128) -> CGImage? {
         guard !bytes.isEmpty,
               let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                        kCGImageSourceCreateThumbnailWithTransform: true,
-                       kCGImageSourceThumbnailMaxPixelSize: 128]
+                       kCGImageSourceThumbnailMaxPixelSize: maxPixels]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
@@ -288,6 +298,7 @@ struct Peek {
             case 200:
                 let guild = try JSONDecoder().decode(Guild.self, from: data)
                 async let icon = thumbnail(guild.iconURL(for: dest.server))
+                async let banner = thumbnail(guild.bannerURL(for: dest.server), maxPixels: 768)
                 var item = make(guild, title: title, url: dest.url)
                 item.supportsFavorites = !source.isEmpty && guild.member_favorites == true
                 item.revision = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-CordPeek-Revision")
@@ -315,6 +326,7 @@ struct Peek {
                 }
                 item.rowActivities = await details
                 item.icon = await icon
+                item.banner = await banner
                 return item
             case 403, 404: notice = source.isEmpty ? .unavailable : .missing
             case 503: notice = .disconnected

@@ -72,6 +72,7 @@ struct ActivityCard: View {
                                 .frame(width: 9, height: 9).overlay(Circle().stroke(panel, lineWidth: 2))
                         }
                     Text(p.discord_user.global_name ?? p.discord_user.username).font(titleFont)
+                        .lineLimit(1).truncationMode(.tail).minimumScaleFactor(1)
                     Spacer(minLength: 0)
                     if profile.demo { Text(l("見本", "Demo")).cordFont(.caption2) }
                     else if !compact || reload == nil { Text(fetched, style: .time).cordFont(.caption2).opacity(0.7) }
@@ -181,9 +182,16 @@ struct ActivityListCard: View {
                         .frame(width: 10, height: 10).overlay(Circle().stroke(surface, lineWidth: 2))
                 }
             VStack(alignment: .leading, spacing: 2) {
-                Text(p?.discord_user.global_name ?? p?.discord_user.username ??
-                     l("ユーザー \(index + 1)", "User \(index + 1)"))
-                    .font(.cord(size: 14, weight: .bold))
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(p?.discord_user.global_name ?? p?.discord_user.username ??
+                         l("ユーザー \(index + 1)", "User \(index + 1)"))
+                        .font(.cord(size: 14, weight: .bold))
+                        .lineLimit(1).truncationMode(.tail).minimumScaleFactor(1)
+                    if visible.count > 0 {
+                        Text(statusText(status, l)).font(.cord(size: 11))
+                            .foregroundStyle(.white.opacity(0.72)).layoutPriority(1)
+                    }
+                }
                 ForEach(visible.games.indices, id: \.self) { i in
                     let game = visible.games[i]
                     HStack(spacing: 5) {
@@ -216,8 +224,7 @@ struct ActivityListCard: View {
                     if p == nil {
                         Text(problem(profile.problem)).foregroundStyle(.secondary)
                     } else {
-                        Text(status == "offline" ? l("オフライン", "Offline") :
-                             l("公開中のアクティビティなし", "No shared activity")).opacity(0.68)
+                        Text(statusText(status, l)).opacity(0.72)
                     }
                 }
             }.font(.cord(size: 12)).frame(maxWidth: .infinity, alignment: .leading)

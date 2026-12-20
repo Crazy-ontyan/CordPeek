@@ -21,6 +21,15 @@ enum DisplayLanguage: String, AppEnum, CaseIterable, Identifiable {
     }
 }
 
+func statusText(_ status: String?, _ l: DisplayLanguage) -> String {
+    switch status {
+    case "online": return l("オンライン", "Online")
+    case "idle": return l("退席中", "Idle")
+    case "dnd": return l("取り込み中", "Do Not Disturb")
+    default: return l("オフライン", "Offline")
+    }
+}
+
 enum PeekLayout: Int, CaseIterable, Identifiable {
     case banner, pair, compactRoster, roster, inbox
     var id: Int { rawValue }

@@ -21,15 +21,6 @@ struct Avatar: View {
     }
 }
 
-func statusText(_ status: String?, _ l: DisplayLanguage) -> String {
-    switch status {
-    case "online": return l("オンライン", "Online")
-    case "idle": return l("退席中", "Idle")
-    case "dnd": return l("取り込み中", "Do Not Disturb")
-    default: return l("オフライン", "Offline")
-    }
-}
-
 struct PageTitle: View {
     var title: String
     var icon = false
@@ -144,8 +135,12 @@ private struct FriendActivity: View {
             HStack(spacing: 10) {
                 Avatar(index: index, photo: profile.image, demo: profile.demo, status: p?.discord_status ?? "", side: 32)
                 Text(p?.discord_user.global_name ?? p?.discord_user.username ?? l("ユーザー \(index + 1)", "User \(index + 1)")).cordFont(.headline)
+                    .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
-                if p != nil { Text(statusText(p?.discord_status, l)).cordFont(.caption).foregroundStyle(Ink.quiet) }
+                if let p {
+                    Text(statusText(p.discord_status, l)).cordFont(.caption).foregroundStyle(Ink.quiet)
+                        .layoutPriority(1)
+                }
                 if let favoriteID {
                     FavoriteStar(id: favoriteID, name: p?.discord_user.global_name ?? p?.discord_user.username ?? favoriteID,
                                  l: l, favorites: $favorites)
@@ -225,7 +220,7 @@ struct ServerScreen: View {
                         }.pickerStyle(.segmented)
                     }
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: 102).overlay(Image("NightRidge").resizable().scaledToFill()).clipped().accessibilityHidden(true)
+                        ServerBanner(server: s).frame(height: 120)
                         HStack(spacing: 10) {
                             ServerIcon(server: s, size: 46)
                             VStack(alignment: .leading, spacing: 4) {
@@ -255,7 +250,7 @@ struct ServerScreen: View {
                                         let m = members[i]
                                         HStack {
                                             MemberAvatar(member: m, index: i, demo: s.demo, side: 27)
-                                            Text(m.username ?? "—").cordFont(.subheadline)
+                                            Text(m.username ?? "—").cordFont(.subheadline).lineLimit(1).truncationMode(.tail)
                                             Spacer()
                                             Image(systemName: "headphones").foregroundStyle(Ink.quiet).accessibilityHidden(true)
                                         }.padding(.leading, 25)

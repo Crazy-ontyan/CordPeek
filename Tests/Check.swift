@@ -31,6 +31,16 @@ struct Check {
         precondition(icons.iconURL(for: id + "1") == nil)
         icons.icon_url = "https://example.org/icons/\(id)/hash.png"
         precondition(icons.iconURL(for: id) == nil)
+        precondition(icons.bannerURL(for: id) == nil)
+        icons.banner_url = "https://cdn.discordapp.com/banners/\(id)/a_hash.png?size=1024"
+        precondition(icons.bannerURL(for: id)?.lastPathComponent == "a_hash.png")
+        precondition(icons.bannerURL(for: id + "1") == nil)
+        icons.banner_url = "https://cdn.discordapp.com/icons/\(id)/hash.png"
+        precondition(icons.bannerURL(for: id) == nil)
+        icons.banner_url = "https://example.org/banners/\(id)/hash.png"
+        precondition(icons.bannerURL(for: id) == nil)
+        precondition(statusText("dnd", .ja) == "取り込み中")
+        precondition(statusText("idle", .en) == "Idle")
         checkRosterPriority()
         try checkRosterMusic()
         let members = (0..<105).map { i in

@@ -14,6 +14,18 @@ struct PeekApp: App {
     }
 }
 
+enum AppTheme: String {
+    case system, light, dark
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
 enum Ink {
     static func pair(_ light: Int, _ dark: Int) -> Color {
         Color(uiColor: UIColor { traits in
@@ -102,6 +114,7 @@ enum Editor: String, Identifiable {
 struct RootView: View {
     @StateObject private var library = Library()
     @AppStorage("language") private var language = DisplayLanguage.system
+    @AppStorage("appTheme") private var theme = AppTheme.system
     @AppStorage("accent") private var accent = 0
     @AppStorage("groupIDs") private var ids = ""
     @AppStorage("user") private var user = ""
@@ -174,7 +187,7 @@ struct RootView: View {
                 Gallery(l: l, ids: favorites, first: first, second: second, source: source, serverSource: serverSource,
                         shortcut: shortcut, label: label, filter: filter, sharingAvailable: sharingAvailable, editor: $editor, chooseFavorites: chooseFavorites)
             case .settings:
-                Preferences(language: $language, accent: $accent, source: source, editor: $editor, connect: { connecting = true }, chooseFavorites: chooseFavorites)
+                Preferences(language: $language, theme: $theme, accent: $accent, source: source, editor: $editor, connect: { connecting = true }, chooseFavorites: chooseFavorites)
             }
         }
     }
@@ -183,6 +196,7 @@ struct RootView: View {
         CordNavigation(selection: $selected, language: l) { tab in
             screen(tab)
         }
+        .preferredColorScheme(theme.scheme)
         .environmentObject(library)
         .cordFont(.body)
         .tint(Ink.accents[accent])

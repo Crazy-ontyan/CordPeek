@@ -116,7 +116,7 @@ struct MemberList: View {
             HStack(spacing: 12) {
                 MemberAvatar(member: member, index: i, demo: server.demo, side: 38)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(member.username ?? "—").cordFont(.headline).lineLimit(1)
+                    Text(member.username ?? "—").cordFont(.headline).lineLimit(1).truncationMode(.tail)
                     if let game = member.game?.name {
                         Label(game, systemImage: "gamecontroller.fill")
                             .cordFont(.footnote).foregroundStyle(Ink.quiet).lineLimit(1)
@@ -125,6 +125,7 @@ struct MemberList: View {
                 Spacer(minLength: 4)
                 if member.channel_id != nil { Image(systemName: "headphones").foregroundStyle(.tint) }
                 Text(statusText(member.status, l)).cordFont(.caption).foregroundStyle(Ink.quiet)
+                    .layoutPriority(1)
                 if canFavorite, member.bot == false, let id = member.id, Profile.validID(id) {
                     FavoriteStar(id: id, name: member.username ?? id, l: l, favorites: $favorites)
                 }

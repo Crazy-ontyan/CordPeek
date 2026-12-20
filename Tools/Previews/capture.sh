@@ -18,6 +18,10 @@ s = s.replace("@State private var selected = CordTab.home",
               '@State private var selected = CordTab(rawValue: UserDefaults.standard.integer(forKey: "previewTab")) ?? .home')
 s = s.replace("RootView().onOpenURL", 'RootView().task { if UserDefaults.standard.bool(forKey: "exportCover") { try? await renderReadmeCover() } }.onOpenURL')
 p.write_text(s)
+# Exercise long display names without changing the app's bundled sample profiles.
+for path in ("Shared/Activity.swift", "Shared/Server.swift"):
+    p = Path(path)
+    p.write_text(p.read_text().replace('"Ren"', '"Ren • Midnight Observatory"'))
 PY
 
 runtime=com.apple.CoreSimulator.SimRuntime.iOS-26-2
@@ -42,7 +46,7 @@ launch_screen() {
     fi
     for attempt in 1 2 3; do
         if xcrun simctl launch "$device" "$bundle" \
-            -AppleLanguages "($lang)" -AppleLocale "$locale" -language "$lang" -previewTab "$tab" -exportCover "$exportCover"; then
+            -AppleLanguages "($lang)" -AppleLocale "$locale" -language "$lang" -appTheme "$theme" -previewTab "$tab" -exportCover "$exportCover"; then
             running=true
             return 0
         fi
@@ -59,9 +63,16 @@ for lang in ja en; do
     tab=0
     for screen in home servers widgets settings light; do
         exportCover=NO
+        theme=system
         if [[ "$screen" == home ]]; then exportCover=YES; fi
-        if [[ "$screen" == light ]]; then
+        # Force both app themes against the opposite simulator appearance.
+        if [[ "$screen" == settings ]]; then
             xcrun simctl ui "$device" appearance light
+            theme=dark
+        fi
+        if [[ "$screen" == light ]]; then
+            xcrun simctl ui "$device" appearance dark
+            theme=light
             tab=0
         fi
         echo "Capturing $lang / $screen"

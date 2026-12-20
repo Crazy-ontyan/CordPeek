@@ -175,6 +175,7 @@ struct Gallery: View {
 
 struct Preferences: View {
     @Binding var language: DisplayLanguage
+    @Binding var theme: AppTheme
     @Binding var accent: Int
     let source: String
     @Binding var editor: Editor?
@@ -194,9 +195,12 @@ struct Preferences: View {
                     Text(l("ミント", "Mint")).tag(1)
                     Text(l("ローズ", "Rose")).tag(2)
                 } label: { Label(l("アクセントカラー", "Accent"), systemImage: "paintpalette.fill") }
-                LabeledContent { Text(l("iPhoneに合わせる", "System")) } label: {
-                    Label(l("外観", "Appearance"), systemImage: "circle.lefthalf.filled")
-                }
+                Picker(selection: $theme) {
+                    Label(l("システムに合わせる", "System"), systemImage: "circle.lefthalf.filled").tag(AppTheme.system)
+                    Label(l("ライト", "Light"), systemImage: "sun.max.fill").tag(AppTheme.light)
+                    Label(l("ダーク", "Dark"), systemImage: "moon.fill").tag(AppTheme.dark)
+                } label: { Label(l("テーマ", "Theme"), systemImage: "circle.lefthalf.filled") }
+                    .pickerStyle(.menu)
             }.listRowBackground(Ink.cell)
             Section(l("管理", "Manage")) {
                 Button(action: connect) { Label(l("Botに接続", "Connect Bot"), systemImage: "network") }
