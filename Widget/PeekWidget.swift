@@ -111,10 +111,48 @@ struct Personal: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Activity"
     @Parameter(title: "Sync with App", default: true) var syncWithApp: Bool
     @Parameter(title: "Shuffle favorites (small and medium)", default: false) var shuffle: Bool
+    @Parameter(title: "Favorite member") var member: FavoriteMember?
     @Parameter(title: "Position (group for large)", default: 1) var position: Int
     @Parameter(title: "Discord IDs (large: up to 4, comma-separated)") var user: String?
     @Parameter(title: "Custom API URL (optional)") var source: String?
     @Parameter(title: "Language", default: .system) var language: DisplayLanguage
+
+    static var parameterSummary: some ParameterSummary {
+        When(\.$syncWithApp, .equalTo, true) {
+            Switch(.widgetFamily) {
+                Case(.systemLarge) {
+                    Summary {
+                        \.$syncWithApp
+                        \.$position
+                        \.$language
+                    }
+                }
+                DefaultCase {
+                    When(\.$shuffle, .equalTo, true) {
+                        Summary {
+                            \.$syncWithApp
+                            \.$shuffle
+                            \.$language
+                        }
+                    } otherwise: {
+                        Summary {
+                            \.$syncWithApp
+                            \.$shuffle
+                            \.$member
+                            \.$language
+                        }
+                    }
+                }
+            }
+        } otherwise: {
+            Summary {
+                \.$syncWithApp
+                \.$user
+                \.$source
+                \.$language
+            }
+        }
+    }
 }
 
 struct ActivityEntry: TimelineEntry {
@@ -124,6 +162,7 @@ struct ActivityEntry: TimelineEntry {
     let language: DisplayLanguage
     var privateSource = false
     var linked = false
+    var needsSelection = false
 }
 
 struct ActivityProvider: AppIntentTimelineProvider {
@@ -132,7 +171,9 @@ struct ActivityProvider: AppIntentTimelineProvider {
     }
     func snapshot(for configuration: Personal, in context: Context) async -> ActivityEntry {
         let settings = configuration.syncWithApp ? WidgetStore.read() : nil
-        let input = settings?.activity(large: context.family == .systemLarge, position: configuration.position)
+        let large = context.family == .systemLarge
+        let selected = large || configuration.shuffle ? nil : configuration.member?.id
+        let input = settings?.activity(large: large, position: configuration.position, memberID: selected)
             ?? WidgetInput(configuration.user ?? "", fallback: configuration.source ?? "")
         if context.isPreview && input.target.isEmpty { return placeholder(in: context) }
         let list = await ActivityList.load(input.target, large: context.family == .systemLarge) {
@@ -140,7 +181,8 @@ struct ActivityProvider: AppIntentTimelineProvider {
         }
         return ActivityEntry(date: .now, fetched: .now, list: list,
                              language: settings?.displayLanguage(configuration.language) ?? configuration.language,
-                             privateSource: !input.source.isEmpty, linked: settings != nil)
+                             privateSource: !input.source.isEmpty, linked: settings != nil,
+                             needsSelection: settings != nil && selected != nil && input.target.isEmpty)
     }
     private func entries(_ first: ActivityEntry, until next: Date = .distantFuture) -> [ActivityEntry] {
         let changes = first.list.changes(after: first.date).filter { $0 < next }.map {
@@ -197,7 +239,11 @@ struct ActivityContent: View {
     let entry: ActivityEntry
     var body: some View {
         Group {
-            if entry.list.profiles.isEmpty {
+            if entry.needsSelection {
+                Label(entry.language("ウィジェットを編集して選び直す", "Edit Widget to choose another favorite"),
+                      systemImage: "person.crop.circle.badge.questionmark")
+                    .cordFont(.headline).foregroundStyle(.white).padding()
+            } else if entry.list.profiles.isEmpty {
                 VStack(spacing: 8) {
                     Label("CordPeek", systemImage: "person.2.fill").cordFont(.headline)
                     Text(entry.linked ? entry.language("アプリでお気に入りを追加", "Add favorites in CordPeek") :

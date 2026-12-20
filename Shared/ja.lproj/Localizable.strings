@@ -18,6 +18,10 @@
 "Custom API URL (optional)" = "自分のAPIのURL（任意）";
 "Refresh" = "更新";
 "Sync with App" = "アプリと自動連携";
+"Favorite" = "お気に入り";
+"Favorite member" = "表示する人";
+"Choose another favorite" = "お気に入りから選び直す";
+"Favorite · …%@" = "お気に入り · …%@";
 "Position (group for large)" = "表示位置（大はグループ番号）";
 "Show Second Server" = "2件目を表示";
 "Shuffle favorites (small and medium)" = "お気に入りをランダム表示（小・中）";

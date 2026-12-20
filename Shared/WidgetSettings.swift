@@ -1,5 +1,27 @@
 import Foundation
 
+struct FavoriteName: Codable, Equatable {
+    let display: String
+    let username: String?
+
+    static func collect(favorites: [String], members: [Guild.Member], people: ActivityList) -> [String: Self] {
+        let selected = Set(favorites)
+        var names = [String: Self]()
+        for member in members where member.bot == false {
+            guard let id = member.id, selected.contains(id),
+                  let name = member.username?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty else { continue }
+            names[id] = Self(display: name, username: nil)
+        }
+        for profile in people.profiles {
+            guard let user = profile.presence?.discord_user, selected.contains(user.id) else { continue }
+            let display = user.global_name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            names[user.id] = Self(display: display.isEmpty ? user.username : display, username: user.username)
+        }
+        return names
+    }
+}
+
 /// An atomic snapshot keeps IDs paired with their intended API during edits.
 struct WidgetSettings: Codable, Equatable {
     let favorites: [String]
@@ -8,8 +30,15 @@ struct WidgetSettings: Codable, Equatable {
     let label, filter: String
     let shortcut: Bool
     let language: String
+    // Optional for snapshots saved before the widget supported name selection.
+    var names: [String: FavoriteName]? = nil
 
-    func activity(large: Bool, position: Int) -> WidgetInput {
+    func activity(large: Bool, position: Int, memberID: String? = nil) -> WidgetInput {
+        if !large, let memberID {
+            // A removed favorite must never silently switch to another person.
+            let valid = Profile.validID(memberID) && favorites.contains(memberID)
+            return WidgetInput(valid ? memberID : "", fallback: source)
+        }
         let width = large ? ActivityList.limit : 1
         let slot = position > 0 && position <= (favorites.count + width - 1) / width ? position - 1 : 0
         let selected = favorites.dropFirst(slot * width).prefix(width).joined(separator: ",")
@@ -71,7 +100,19 @@ enum WidgetStore {
     static func save(_ value: WidgetSettings, to url: URL? = file) -> Bool {
         guard let url else { return false }
         do {
-            let data = try JSONEncoder().encode(value)
+            // Keep names available during startup or an outage, only for current favorites.
+            var snapshot = value
+            if let previous = read(from: url), previous.source == value.source,
+               let cached = previous.names {
+                var names = value.names ?? [:]
+                for id in value.favorites {
+                    guard let old = cached[id] else { continue }
+                    names[id] = FavoriteName(display: names[id]?.display ?? old.display,
+                                             username: names[id]?.username ?? old.username)
+                }
+                snapshot.names = names.isEmpty ? nil : names
+            }
+            let data = try JSONEncoder().encode(snapshot)
             #if os(iOS)
             try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             #else

@@ -120,9 +120,14 @@ struct RootView: View {
     private var favorites: String { ids.isEmpty ? user : ids }
     @State private var sharingAvailable = false
     private var widgetSettings: WidgetSettings {
-        WidgetSettings(favorites: ActivityList.ids(favorites), source: source,
-                       first: first, second: second, serverSource: serverSource, label: label,
-                       filter: filter, shortcut: shortcut, language: language.rawValue)
+        let ids = ActivityList.ids(favorites)
+        let server = library.servers.first
+        let members = usesBot && server?.supportsFavorites == true ? server?.members ?? [] : []
+        let names = FavoriteName.collect(favorites: ids, members: members, people: library.people)
+        return WidgetSettings(favorites: ids, source: source,
+                              first: first, second: second, serverSource: serverSource, label: label,
+                              filter: filter, shortcut: shortcut, language: language.rawValue,
+                              names: names.isEmpty ? nil : names)
     }
 
     private func publishSettings(_ value: WidgetSettings) {
@@ -253,6 +258,7 @@ struct RootView: View {
                     library.current = 0
                     serverRevision += 1
                 case .source:
+                    library.people = ActivityList(profiles: [])
                     source = draft.source.trimmingCharacters(in: .whitespacesAndNewlines)
                     peopleRevision += 1
                 }

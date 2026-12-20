@@ -18,6 +18,10 @@
 "Custom API URL (optional)" = "Custom API URL (optional)";
 "Refresh" = "Refresh";
 "Sync with App" = "Sync with App";
+"Favorite" = "Favorite";
+"Favorite member" = "Favorite member";
+"Choose another favorite" = "Choose another favorite";
+"Favorite · …%@" = "Favorite · …%@";
 "Position (group for large)" = "Position (group for large)";
 "Show Second Server" = "Show Second Server";
 "Shuffle favorites (small and medium)" = "Shuffle favorites (small and medium)";

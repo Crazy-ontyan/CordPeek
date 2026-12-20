@@ -209,6 +209,36 @@ struct Check {
         precondition(shared.activity(large: true, position: 2).target == ids.suffix(2).joined(separator: ","))
         precondition(shared.activity(large: false, position: 3).target == ids[2])
         precondition(shared.activity(large: false, position: Int.max).target == ids[0])
+        // The selected ID wins over a legacy position, regardless of the favorite order.
+        let pin = shared.activity(large: false, position: 1, memberID: ids[2])
+        precondition(pin.target == ids[2] && pin.source == source)
+        precondition(shared.activity(large: true, position: 1, memberID: ids[2]).target == firstPage.target)
+        let otherID = "987654321098765432"
+        precondition(shared.activity(large: false, position: 1, memberID: otherID).target.isEmpty)
+        let roster = """
+        {"name":"Guild","presence_count":1,"channels":[],"members":[
+          {"id":"\(ids[2])","username":"あお","bot":false},
+          {"id":"\(otherID)","username":"Not starred","bot":false}]}
+        """
+        let members = try JSONDecoder().decode(Guild.self, from: Data(roster.utf8)).members
+        let user = Presence.User(id: ids[1], username: "ao", global_name: "あお", avatar: nil)
+        let presence = Presence(discord_user: user, discord_status: "offline", activities: [],
+                                spotify: nil, listening_to_spotify: false)
+        var named = shared
+        named.names = FavoriteName.collect(favorites: ids, members: members,
+                                           people: ActivityList(profiles: [Profile(presence: presence)]))
+        precondition(named.names?.count == 2 && named.names?[otherID] == nil)
+        precondition(named.names?[ids[1]]?.username == "ao")
+        precondition(named.names?[ids[2]]?.display == "あお")
+        precondition(WidgetStore.save(named, to: url))
+        precondition(WidgetStore.save(shared, to: url))
+        precondition(WidgetStore.read(from: url) == named)
+        let reordered = WidgetSettings(favorites: [ids[2], ids[0]], source: source, first: ids[0], second: "",
+                                       serverSource: "", label: "", filter: "", shortcut: false, language: "ja")
+        precondition(reordered.activity(large: false, position: 2, memberID: ids[2]).target == ids[2])
+        precondition(reordered.activity(large: false, position: 2, memberID: ids[1]).target.isEmpty)
+        precondition(WidgetStore.save(reordered, to: url))
+        precondition(WidgetStore.read(from: url)?.names?[ids[1]] == nil)
         precondition(shared.server(second: false).source == shared.serverSource)
         precondition(shared.server(second: true).target == ids[1] && shared.server(second: true).source.isEmpty)
         precondition(shared.displayLanguage(.system) == .ja && shared.displayLanguage(.en) == .en)

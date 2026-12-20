@@ -129,15 +129,13 @@ struct Gallery: View {
                                 Text(l("アクティビティを追加すると、お気に入りが自動で反映されます。IDの入力は不要です。",
                                        "Add the Activity widget to follow your favorites automatically. No IDs required."))
                                 if !large {
+                                    Text(l("「ウィジェットを編集」でランダム表示をオフにし、「表示する人」からお気に入りの名前を選びます。",
+                                           "In Edit Widget, turn off Shuffle Favorites and choose a name under Favorite member."))
                                     Text(l("「ウィジェットを編集」で「お気に入りをランダム表示」をオンにすると、約5分ごとに表示する人が替わります。切り替え時刻はiOSが調整します。",
                                            "Enable Shuffle Favorites in Edit Widget to rotate people at roughly five-minute intervals. iOS controls the timing."))
-                                }
-                                if idList.count > (large ? ActivityList.limit : 1) {
-                                    Text(large
-                                         ? l("大サイズは4人ずつ表示します。ウィジェットの編集で「表示位置」を\(page + 1)にすると、この組を表示します。",
-                                             "Large shows four at a time. Set Position to \(page + 1) in Edit Widget to show this group.")
-                                         : l("ウィジェットの編集で「表示位置」を\(person + 1)にすると、この人を表示します。",
-                                             "Set Position to \(person + 1) in Edit Widget to show this person."))
+                                } else if idList.count > ActivityList.limit {
+                                    Text(l("大サイズは4人ずつ表示します。ウィジェットの編集で「表示位置」を\(page + 1)にすると、この組を表示します。",
+                                           "Large shows four at a time. Set Position to \(page + 1) in Edit Widget to show this group."))
                                 }
                             } else {
                                 Text(l("サーバーを追加すると、アプリの設定を使います。オンラインを優先し、同じ区分では★を先に表示します。",
