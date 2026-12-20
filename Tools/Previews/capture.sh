@@ -32,6 +32,26 @@ app="$work/DerivedData/Build/Products/Debug-iphonesimulator/CordPeek.app"
 bundle=dev.personal.discordpeek
 xcrun simctl install "$device" "$app"
 xcrun simctl status_bar "$device" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+# A fresh simulator can report booted before SpringBoard accepts launches.
+# Do not request a termination when starting the app for the first time.
+running=false
+launch_screen() {
+    local attempt
+    if [[ "$running" == true ]]; then
+        xcrun simctl terminate "$device" "$bundle" || true
+    fi
+    for attempt in 1 2 3; do
+        if xcrun simctl launch "$device" "$bundle" \
+            -AppleLanguages "($lang)" -AppleLocale "$locale" -language "$lang" -previewTab "$tab" -exportCover "$exportCover"; then
+            running=true
+            return 0
+        fi
+        sleep "$((attempt * 5))"
+        xcrun simctl bootstatus "$device" -b
+    done
+    return 1
+}
+
 for lang in ja en; do
     locale=ja_JP
     if [[ "$lang" == en ]]; then locale=en_US; fi
@@ -45,15 +65,18 @@ for lang in ja en; do
             tab=0
         fi
         echo "Capturing $lang / $screen"
-        xcrun simctl launch --terminate-running-process "$device" "$bundle" \
-            -AppleLanguages "($lang)" -AppleLocale "$locale" -language "$lang" -previewTab "$tab" -exportCover "$exportCover"
+        launch_screen
         if [[ "$screen" == home ]]; then
             container=$(xcrun simctl get_app_container "$device" "$bundle" data)
             for _ in {1..60}; do
                 [[ -s "$container/Documents/cover.png" ]] && break
                 sleep 1
             done
-            mv "$container/Documents/cover.png" "$out/cover-$lang.png"
+            if [[ -s "$container/Documents/cover.png" ]]; then
+                mv "$container/Documents/cover.png" "$out/cover-$lang.png"
+            else
+                echo "::warning::No widget cover exported for $lang"
+            fi
         fi
         sleep 4
         xcrun simctl io "$device" screenshot "$out/$screen-$lang.png"
