@@ -55,13 +55,13 @@ Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Bui
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.5.1 · Build 8](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50634907372)** · [SHA-256](docs/build-8.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/38cf8bfccae94950e783b63da777225e50e620d6)
+**[v0.6.0 · Build 9](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50635620731)** · [SHA-256](docs/build-9.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/a1055229c99d0acb913ea79ed042fdf5a2a72f91)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 8 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 9 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 8 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 9 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -80,7 +80,8 @@ Follow the [bot setup guide](Bot/README.md#en) to connect Discord and Tailscale.
 
 Long press a widget and choose **Edit Widget**.
 
-- **Small and medium Activity** use Position to select a favorite. Enable **Shuffle favorites** to request a change roughly every five minutes. When the bot supplies status, online members appear first in each cycle. A single favorite stays visible.
+- For **small and medium Activity**, enable **Sync with App**, turn off **Shuffle favorites**, and choose a name under **Favorite member**. The widget follows the same person even if the list order changes. If you remove that favorite, return here to choose someone else.
+- Enable **Shuffle favorites** to request a change roughly every five minutes. When the bot supplies status, online members appear first in each cycle. A single favorite stays visible.
 - **Large Activity** uses Position to select a group of four, with online favorites first inside the group.
 - **Servers** defaults to the first server. Enable **Show Second Server** to switch, or **Two Servers** for both on the small widget.
 - To pin settings manually, turn off **Sync with App** and copy the value from **Pin manually** in CordPeek.
@@ -116,7 +117,7 @@ Counts require Discord’s [public server widget](https://docs.discord.com/devel
 | Check music in the server list | Your configured bot receives IDs of visible online members without a game, up to three in medium and five in large. |
 | Display artwork | Images load from Discord’s media services and Spotify’s image servers. |
 
-CordPeek saves configured IDs, your custom endpoint, and display preferences on the device. It doesn’t ask for your Discord password, user token, or bot token. Anyone who knows a user’s ID can query the information that person shares through Lanyard.
+CordPeek stores IDs, favorites’ display names and usernames, your custom endpoint, and display preferences on the device. The widget picker uses names already loaded by the app. CordPeek doesn’t ask for your Discord password, user token, or bot token. Anyone who knows a user’s ID can query the information that person shares through Lanyard.
 
 When a track has an end time, medium and large Servers widgets schedule a switch back to the last known online status at that time. This change happens locally. The next track appears after the widget fetches fresh data.
 
