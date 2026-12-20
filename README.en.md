@@ -26,10 +26,11 @@ An unofficial iPhone widget for public Discord activity and server information.
 | Size | Activity | Servers |
 | --- | --- | --- |
 | Small | One person’s game, elapsed time, and Spotify track | One banner or online counts for two servers |
-| Medium | Game details, album art, artist, and playback progress | Up to three members with icons, names and game or status |
-| Large | Up to four favorites in one list | Up to five visible members, with a name filter |
+| Medium | Game details, album art, artist, and playback progress | Up to three members with names and a game, track, or online status |
+| Large | Up to four favorites in one list | The same details for up to five members, with a name filter |
 
-- Home shows all current activities. Widgets show up to two per person, prioritizing games, music, then statuses. Artwork, details, and elapsed time depend on what’s shared.
+- Home shows all current activities. Activity widgets show up to two per person, prioritizing games, music, then statuses. Artwork, details, and elapsed time depend on what’s shared.
+- With the bot connected, medium and large Servers widgets show one detail per member in order of priority — game, music, then online status. For music shared on Discord by Spotify, BitChord, or another player, the widget shows the track title or, if missing, the artist. Long titles end in an ellipsis. Custom statuses stay hidden.
 - With the bot connected, search all members in Servers, including offline users. Bots appear separately. Server icons load through the bot, with initials as a fallback.
 - Favorites also support streaming, watching, listening, competing and custom statuses.
 - Online members (including idle and busy) appear first. Favorites lead each group. Small server widgets show online avatars.
@@ -54,13 +55,13 @@ Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Bui
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.5.0 · Build 7](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50632741029)** · [SHA-256](docs/build-7.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/a9f39fc2a4d438ff01fee6328b945abfb50bcde9)
+**[v0.5.1 · Build 8](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50634907372)** · [SHA-256](docs/build-8.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/38cf8bfccae94950e783b63da777225e50e620d6)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 7 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 8 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 7 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 8 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -112,11 +113,14 @@ Counts require Discord’s [public server widget](https://docs.discord.com/devel
 | --- | --- |
 | Refresh activity | User IDs go to Lanyard or the HTTPS endpoint you configure. |
 | Refresh server data | Server IDs go to Discord’s public API or your configured bot. |
+| Check music in the server list | Your configured bot receives IDs of visible online members without a game, up to three in medium and five in large. |
 | Display artwork | Images load from Discord’s media services and Spotify’s image servers. |
 
 CordPeek saves configured IDs, your custom endpoint, and display preferences on the device. It doesn’t ask for your Discord password, user token, or bot token. Anyone who knows a user’s ID can query the information that person shares through Lanyard.
 
-[iOS schedules widget refreshes](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date). A moving timer can outlast a game session, and a track change may take time to appear. Bot widgets request a refresh after five minutes. Use the refresh button to request an earlier update.
+When a track has an end time, medium and large Servers widgets schedule a switch back to the last known online status at that time. This change happens locally. The next track appears after the widget fetches fresh data.
+
+Bot widgets request a refresh about five minutes after the last fetch. [iOS schedules widget updates](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date), so both the display change and the fetch may be delayed. Use the refresh button to request an earlier update.
 
 With the bot connected, the app listens for changes to the visible tab and refetches data when Discord sends an update. Listening stops when the app goes into the background. The public defaults use 30 seconds for activity and 60 seconds for servers. Pull down on Home or Servers to refresh manually.
 
