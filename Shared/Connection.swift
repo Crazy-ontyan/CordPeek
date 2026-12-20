@@ -53,3 +53,40 @@ struct WidgetInput {
         target = String(raw[raw.index(after: divider)...])
     }
 }
+
+enum LiveRefresh {
+    struct Change: Decodable { let revision: String }
+
+    static func url(_ source: String, after revision: String) -> URL? {
+        guard revision.utf8.count == 24, revision.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+              !source.isEmpty, let endpoint = Profile.endpoint(source),
+              ["users", "guilds"].contains(endpoint.lastPathComponent),
+              endpoint.deletingLastPathComponent().lastPathComponent == "v1" else { return nil }
+        return endpoint.deletingLastPathComponent().appendingPathComponent("changes")
+            .appendingPathComponent(endpoint.lastPathComponent)
+            .appending(queryItems: [URLQueryItem(name: "after", value: revision)])
+    }
+
+    // Revisions travel with the data. A change during image loading is caught on the first poll.
+    static func wait(_ source: String, after revision: String?, fallback: Int) async throws -> Bool {
+        guard let revision, let target = url(source, after: revision) else {
+            try await Task.sleep(for: .seconds(fallback))
+            return false
+        }
+        do {
+            let request = URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if (response as? HTTPURLResponse)?.statusCode == 200,
+               let change = try? JSONDecoder().decode(Change.self, from: data) {
+                if change.revision == revision { return false }
+                // Coalesce bursts of Discord events.
+                try await Task.sleep(for: .milliseconds(200))
+                return true
+            }
+        } catch {
+            try Task.checkCancellation()
+        }
+        try await Task.sleep(for: .seconds(3))
+        return false
+    }
+}

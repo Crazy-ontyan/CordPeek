@@ -55,6 +55,12 @@ struct Check {
             precondition(BotConfig.base(invalid) == nil)
         }
         let source = base.appendingPathComponent("users").absoluteString
+        let revision = "abcdef123456abcdef123456"
+        precondition(LiveRefresh.url(source, after: revision)?.absoluteString == "https://example.org/v1/changes/users?after=\(revision)")
+        precondition(LiveRefresh.url(source, after: "not a revision") == nil)
+        precondition(LiveRefresh.url("", after: revision) == nil)
+        precondition(ActivityList(profiles: [Profile(revision: revision), Profile(revision: revision)]).revision == revision)
+        precondition(ActivityList(profiles: [Profile(revision: revision), Profile()]).revision == nil)
         let inputPair = WidgetInput(WidgetInput.copy(id, source: source), fallback: "https://wrong.example.org")
         precondition(inputPair.source == source && inputPair.target == id)
         precondition(Profile.endpoint(WidgetInput("|" + id).source) == nil)

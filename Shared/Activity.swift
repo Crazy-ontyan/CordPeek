@@ -94,6 +94,7 @@ struct Profile {
     var gameImage: CGImage? = nil
     var albumImage: CGImage? = nil
     var problem: Notice? = nil
+    var revision: String? = nil
     var demo = false
     static var sample: Profile {
         let ms = Date().timeIntervalSince1970 * 1000
@@ -140,7 +141,8 @@ struct Profile {
             async let game = Peek.thumbnail(gameURL)
             async let cover = Peek.thumbnail(p.song(at: now)?.coverURL)
             return await Profile(presence: p, image: avatar, gameURL: gameURL,
-                                 gameImage: game, albumImage: cover)
+                                 gameImage: game, albumImage: cover,
+                                 revision: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-CordPeek-Revision"))
         } catch { return Profile(problem: .failed) }
     }
 }
@@ -148,6 +150,11 @@ struct Profile {
 struct ActivityList {
     static let limit = 4
     let profiles: [Profile]
+
+    var revision: String? {
+        guard let first = profiles.first?.revision, profiles.allSatisfy({ $0.revision == first }) else { return nil }
+        return first
+    }
 
     static func ids(_ input: String) -> [String] {
         var seen = Set<String>()

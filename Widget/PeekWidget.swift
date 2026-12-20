@@ -2,6 +2,30 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
+struct RefreshCordPeek: AppIntent {
+    static var title: LocalizedStringResource = "Refresh"
+    static var isDiscoverable: Bool { false }
+    @Parameter(title: "Activity") var activity: Bool
+
+    init() { activity = true }
+    init(activity: Bool) { self.activity = activity }
+
+    func perform() async throws -> some IntentResult {
+        WidgetCenter.shared.reloadTimelines(ofKind: activity ? "PeekActivity" : "DiscordPeek")
+        return .result()
+    }
+}
+
+private func refreshButton(activity: Bool, l: DisplayLanguage) -> AnyView {
+    AnyView(
+        Button(intent: RefreshCordPeek(activity: activity)) {
+            Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .semibold))
+                .frame(width: 29, height: 29).background(.white.opacity(0.12), in: Circle())
+        }.buttonStyle(.plain).foregroundStyle(.white)
+            .accessibilityLabel(l("更新", "Refresh"))
+    )
+}
+
 struct Options: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Servers"
     @Parameter(title: "Server ID or link") var target: String?
@@ -45,14 +69,17 @@ struct Provider: AppIntentTimelineProvider {
     }
     func timeline(for configuration: Options, in context: Context) async -> Timeline<Entry> {
         let entry = await snapshot(for: configuration, in: context)
-        return Timeline(entries: [entry], policy: configuration.shortcut ? .never : .after(entry.date.addingTimeInterval(1200)))
+        let input = WidgetInput(configuration.target ?? "")
+        let delay: TimeInterval = input.source.isEmpty ? 1200 : 300
+        return Timeline(entries: [entry], policy: configuration.shortcut ? .never : .after(entry.date.addingTimeInterval(delay)))
     }
 }
 
 struct PeekWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "DiscordPeek", intent: Options.self, provider: Provider()) { entry in
-            Card(item: entry.item, second: entry.second, layout: entry.layout, l: entry.language)
+            Card(item: entry.item, second: entry.second, layout: entry.layout, l: entry.language,
+                 reload: entry.item.notice == .shortcut ? nil : refreshButton(activity: false, l: entry.language))
                 .containerBackground(for: .widget) { panel }
                 .widgetURL(entry.item.url)
         }
@@ -94,7 +121,9 @@ struct ActivityProvider: AppIntentTimelineProvider {
         let changes = first.list.changes(after: first.date).map {
             ActivityEntry(date: $0, fetched: first.fetched, list: first.list, language: first.language)
         }
-        return Timeline(entries: [first] + changes, policy: .after(first.date.addingTimeInterval(900)))
+        let input = WidgetInput(configuration.user ?? "", fallback: configuration.source ?? "")
+        let delay: TimeInterval = input.source.isEmpty ? 900 : 300
+        return Timeline(entries: [first] + changes, policy: .after(first.date.addingTimeInterval(delay)))
     }
 }
 
@@ -110,10 +139,12 @@ struct ActivityContent: View {
                         .cordFont(.caption).multilineTextAlignment(.center)
                 }.foregroundStyle(.white).padding()
             } else if family == .systemLarge {
-                ActivityListCard(list: entry.list, l: entry.language, date: entry.date, fetched: entry.fetched)
+                ActivityListCard(list: entry.list, l: entry.language, date: entry.date, fetched: entry.fetched,
+                                 reload: refreshButton(activity: true, l: entry.language))
             } else if let first = entry.list.profiles.first {
                 ActivityCard(profile: first, l: entry.language, date: entry.date,
-                             fetched: entry.fetched, compact: family == .systemSmall)
+                             fetched: entry.fetched, compact: family == .systemSmall,
+                             reload: refreshButton(activity: true, l: entry.language))
             }
         }.containerBackground(for: .widget) { panel }
     }

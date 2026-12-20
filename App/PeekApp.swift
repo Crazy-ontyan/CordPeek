@@ -39,12 +39,21 @@ final class Library: ObservableObject {
     @Published var updated: Date?
     private var peopleRequest = 0
     private var serversRequest = 0
+    private var lastSecondRefresh = Date.distantPast
     var server: Peek { servers.indices.contains(current) ? servers[current] : Peek(name: "Discord", notice: .setup) }
+
+    private var widgetUpdates: [String: Date] = [:]
+
+    func notifyWidgets(_ kind: String) {
+        guard Date().timeIntervalSince(widgetUpdates[kind] ?? .distantPast) >= 30 else { return }
+        widgetUpdates[kind] = Date()
+        WidgetCenter.shared.reloadTimelines(ofKind: kind)
+    }
 
     func refreshPeople(_ ids: String, _ source: String) async {
         peopleRequest += 1
         let request = peopleRequest
-        loadingPeople = true
+        loadingPeople = people.profiles.isEmpty
         defer { if request == peopleRequest { loadingPeople = false } }
         #if targetEnvironment(simulator)
         if UserDefaults.standard.object(forKey: "previewTab") != nil { people = .sample; return }
@@ -55,17 +64,23 @@ final class Library: ObservableObject {
         updated = value.profiles.isEmpty ? nil : Date()
     }
 
-    func refreshServers(_ first: String, _ second: String, _ title: String, _ filter: String, _ shortcut: Bool, _ serverSource: String) async {
+    func refreshServers(_ first: String, _ second: String, _ title: String, _ filter: String, _ shortcut: Bool, _ serverSource: String, automatic: Bool = false) async {
         serversRequest += 1
         let request = serversRequest
-        loadingServers = true
+        loadingServers = servers.isEmpty
         defer { if request == serversRequest { loadingServers = false } }
         #if targetEnvironment(simulator)
         if UserDefaults.standard.object(forKey: "previewTab") != nil { servers = [.rosterDemo, .second]; return }
         #endif
         async let a = Peek.load(first, label: title, shortcut: shortcut, roster: true, filter: filter, source: serverSource)
-        async let b = Peek.load(second, label: "", shortcut: shortcut, roster: true, filter: filter)
-        let results = await [a, b]
+        let results: [Peek]
+        if automatic, servers.count == 2, Date().timeIntervalSince(lastSecondRefresh) < 60 {
+            results = [await a, servers[1]]
+        } else {
+            async let b = Peek.load(second, label: "", shortcut: shortcut, roster: true, filter: filter)
+            results = await [a, b]
+            if request == serversRequest { lastSecondRefresh = Date() }
+        }
         guard !Task.isCancelled, request == serversRequest else { return }
         servers = results.filter { $0.notice != .setup }
         if !servers.indices.contains(current) { current = 0 }
@@ -133,22 +148,40 @@ struct RootView: View {
         .cordFont(.body)
         .tint(Ink.accents[accent])
         .task(id: peopleRevision) {
-            guard phase == .active else { return }
-            repeat {
+            guard phase == .active, selected == .home || selected == .widgets else { return }
+            while !Task.isCancelled {
                 await library.refreshPeople(favorites, source)
-                if favorites.isEmpty { return }
-                do { try await Task.sleep(for: .seconds(source.isEmpty ? 30 : 8)) } catch { return }
-            } while !Task.isCancelled && phase == .active
+                if favorites.isEmpty || Task.isCancelled { return }
+                do {
+                    let changed = try await LiveRefresh.wait(source, after: library.people.revision,
+                                                             fallback: source.isEmpty ? 30 : 5)
+                    if changed { library.notifyWidgets("PeekActivity") }
+                } catch { return }
+            }
         }
         .task(id: serverRevision) {
-            guard phase == .active else { return }
-            repeat {
-                await library.refreshServers(first, second, label, filter, shortcut, serverSource)
-                if first.isEmpty || shortcut { return }
-                do { try await Task.sleep(for: .seconds(serverSource.isEmpty ? 60 : 20)) } catch { return }
-            } while !Task.isCancelled && phase == .active
+            guard phase == .active, selected == .servers || selected == .widgets else { return }
+            var automatic = false
+            while !Task.isCancelled {
+                await library.refreshServers(first, second, label, filter, shortcut, serverSource, automatic: automatic)
+                if first.isEmpty || shortcut || Task.isCancelled { return }
+                automatic = true
+                do {
+                    let changed = try await LiveRefresh.wait(serverSource, after: library.servers.first?.revision,
+                                                             fallback: serverSource.isEmpty ? 60 : 8)
+                    if changed { library.notifyWidgets("DiscordPeek") }
+                } catch { return }
+            }
         }
-        .onChange(of: phase) { _, _ in peopleRevision += 1; serverRevision += 1 }
+        .onChange(of: selected) { _, _ in peopleRevision += 1; serverRevision += 1 }
+        .onChange(of: phase) { _, next in
+            peopleRevision += 1
+            serverRevision += 1
+            if next == .background {
+                if !favorites.isEmpty { library.notifyWidgets("PeekActivity") }
+                if !first.isEmpty && !shortcut { library.notifyWidgets("DiscordPeek") }
+            }
+        }
         .sheet(isPresented: $connecting) {
             BotSetup(l: l, existing: serverSource) { base, config in
                 source = base.appendingPathComponent("users").absoluteString

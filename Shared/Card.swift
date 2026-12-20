@@ -26,6 +26,7 @@ struct Card: View {
     var second: Peek = .second
     let layout: PeekLayout
     let l: DisplayLanguage
+    var reload: AnyView? = nil
 
     func logo(_ server: Peek, size: CGFloat = 43) -> some View {
         ZStack {
@@ -84,6 +85,7 @@ struct Card: View {
                         .cordFont(.caption).foregroundStyle(.white.opacity(0.65))
                 }
                 Spacer(minLength: 1)
+                if let reload { reload }
                 Text(item.room == nil ? l("開く", "Open") : l("通話を開く", "Open Voice"))
                     .font(.cord(size: 12, weight: .semibold)).padding(.horizontal, 11)
                     .padding(.vertical, 8).background(iris, in: Capsule())
@@ -108,6 +110,7 @@ struct Card: View {
                 Spacer()
                 if item.demo { Text(l("見本", "Demo")).cordFont(.caption2) }
                 if item.notice == nil { Text(l("\(item.online)人オンライン", "\(item.online) online")).foregroundStyle(.mint).cordFont(.caption) }
+                if let reload { reload }
             }.padding(14).background(panel)
             if item.rows.isEmpty {
                 Text(item.notice?.title(l) ?? l("該当者なし", "No matches")).padding()
@@ -179,7 +182,8 @@ struct Card: View {
             }
         }.foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.62)
             .overlay(alignment: .topTrailing) {
-                if layout.small && (item.demo || (layout == .pair && second.demo)) {
+                if layout.small, let reload { reload.padding(3) }
+                else if layout.small && (item.demo || (layout == .pair && second.demo)) {
                     Text(l("見本", "Demo")).font(.cord(size: 9)).foregroundStyle(.white)
                         .padding(3).background(panel, in: Capsule()).padding(3)
                 }

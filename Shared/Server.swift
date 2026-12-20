@@ -80,6 +80,7 @@ struct Peek {
     var partial = false
     var notice: Notice? = nil
     var url: URL? = nil
+    var revision: String? = nil
     var demo = false
     var rows: [Guild.Member] = []
     var faces: [Int: CGImage] = [:]
@@ -120,13 +121,25 @@ struct Peek {
         return await thumbnail(link)
     }
 
+    private static let thumbnails: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.countLimit = 96
+        cache.totalCostLimit = 6 * 1024 * 1024
+        return cache
+    }()
+
     static func thumbnail(_ link: URL?) async -> CGImage? {
         guard let link, link.scheme == "https", let host = link.host,
               ["cdn.discordapp.com", "media.discordapp.net", "i.scdn.co"].contains(host),
-              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: link, timeoutInterval: 3)),
+              link.user == nil, link.password == nil else { return nil }
+        let key = link.absoluteString as NSString
+        if let image = thumbnails.object(forKey: key) { return image }
+        guard let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: link, timeoutInterval: 3)),
               (response as? HTTPURLResponse)?.statusCode == 200,
               data.count <= 5 * 1024 * 1024 else { return nil }
-        return decodeThumbnail(data)
+        guard let image = decodeThumbnail(data) else { return nil }
+        thumbnails.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        return image
     }
 
     static func decodeThumbnail(_ bytes: Data) -> CGImage? {
@@ -163,6 +176,7 @@ struct Peek {
             case 200:
                 let guild = try JSONDecoder().decode(Guild.self, from: data)
                 var item = make(guild, title: title, url: dest.url)
+                item.revision = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-CordPeek-Revision")
                 if !voiceMode { item.url = dest.url }
                 var people = voiceMode ? guild.members.filter { $0.channel_id == item.voiceURL?.lastPathComponent && $0.channel_id != nil } : guild.members
                 if !voiceMode && !roster { people.removeAll { $0.status == "offline" || $0.bot == true } }

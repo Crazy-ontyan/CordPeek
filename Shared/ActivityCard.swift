@@ -6,6 +6,7 @@ struct ActivityCard: View {
     let date: Date
     let fetched: Date
     var compact = false
+    var reload: AnyView? = nil
 
     private var inset: CGFloat { compact ? 10 : 14 }
     private var titleFont: Font { .cord(size: compact ? 12 : 15, weight: .bold) }
@@ -73,7 +74,8 @@ struct ActivityCard: View {
                     Text(p.discord_user.global_name ?? p.discord_user.username).font(titleFont)
                     Spacer(minLength: 0)
                     if profile.demo { Text(l("見本", "Demo")).cordFont(.caption2) }
-                    else { Text(fetched, style: .time).cordFont(.caption2).opacity(0.7) }
+                    else if !compact || reload == nil { Text(fetched, style: .time).cordFont(.caption2).opacity(0.7) }
+                    if let reload { reload }
                 }.padding(.horizontal, inset).padding(.vertical, 7).background(panel)
                 VStack(alignment: .leading, spacing: compact ? 9 : 10) {
                     if let game = p.game(at: date) { gameRow(game) }
@@ -87,7 +89,10 @@ struct ActivityCard: View {
                     }
                 }.padding(.horizontal, inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
-                Text(l("アクティビティ", "Activity")).cordFont(.body, weight: .bold)
+                HStack {
+                    Text(l("アクティビティ", "Activity")).cordFont(.body, weight: .bold)
+                    if let reload { reload }
+                }
                 Text(profile.problem == .unavailable ? l("取得先で未公開", "No public profile") :
                         profile.problem == .invalid ? l("ユーザーIDを確認", "Check user ID") :
                         profile.problem?.title(l) ?? "").cordFont(.caption).lineLimit(2)
@@ -128,6 +133,7 @@ struct ActivityListCard: View {
     let l: DisplayLanguage
     let date: Date
     let fetched: Date
+    var reload: AnyView? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -139,6 +145,7 @@ struct ActivityListCard: View {
                 } else {
                     Text(fetched, style: .time).cordFont(.caption2).opacity(0.8)
                 }
+                if let reload { reload }
             }.padding(.horizontal, 16).frame(height: 41).background(panel)
             ForEach(list.profiles.indices, id: \.self) { i in
                 if i > 0 { Color.white.opacity(0.09).frame(height: 1).padding(.leading, 62) }
