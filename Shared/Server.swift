@@ -91,6 +91,90 @@ enum Notice {
     }
 }
 
+/// Only the selected label and its expiration are retained in a server timeline.
+/// The personal activity card has a separate policy for custom statuses.
+struct RosterActivity: Equatable {
+    enum Kind { case game, music }
+    let kind: Kind
+    let text: String
+    var end: Date? = nil
+
+    private static func clean(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let text = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return text.isEmpty ? nil : text
+    }
+
+    // Some desktop music integrations use Playing instead of Listening.
+    private static func player(_ name: String) -> Bool {
+        ["spotify", "bitchord", "apple music", "youtube music", "amazon music",
+         "tidal", "deezer", "soundcloud", "musicbee", "foobar2000", "cider"]
+            .contains(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    static func game(_ member: Guild.Member) -> Self? {
+        guard member.status != "offline", let name = clean(member.game?.name), !player(name) else { return nil }
+        return Self(kind: .game, text: name)
+    }
+
+    static func select(_ presence: Presence, at date: Date) -> Self? {
+        guard presence.discord_status != "offline" else { return nil }
+        let active = presence.activities.filter { ($0.timestamps?.finish ?? .distantFuture) > date }
+        for activity in active where activity.type == 0 {
+            if let name = clean(activity.name), !player(name) {
+                return Self(kind: .game, text: name, end: activity.timestamps?.finish)
+            }
+        }
+        if let track = presence.song(at: date), let text = clean(track.song) ?? clean(track.artist) {
+            return Self(kind: .music, text: text, end: track.timestamps.finish)
+        }
+        var other: Self?
+        for activity in active where activity.type == 2 || (activity.type == 0 && player(activity.name)) {
+            guard let text = clean(activity.details) ?? clean(activity.state) else { continue }
+            let music = Self(kind: .music, text: text, end: activity.timestamps?.finish)
+            if activity.name.caseInsensitiveCompare("Spotify") == .orderedSame { return music }
+            if other == nil { other = music }
+        }
+        return other
+    }
+
+    static func usersURL(_ source: String) -> URL? {
+        guard !source.isEmpty, let base = Profile.endpoint(source), base.lastPathComponent == "guilds",
+              base.deletingLastPathComponent().lastPathComponent == "v1" else { return nil }
+        return base.deletingLastPathComponent().appendingPathComponent("users")
+    }
+
+    static func fetch(_ id: String, from base: URL) async -> Self? {
+        let request = URLRequest(url: base.appendingPathComponent(id),
+                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == request.url,
+              let payload = try? JSONDecoder().decode(Profile.Response.self, from: data),
+              let presence = payload.data, presence.discord_user.id == id else { return nil }
+        return select(presence, at: .now)
+    }
+
+    static func lookups(_ members: [Guild.Member], limit: Int) -> [(Int, String)] {
+        members.prefix(min(5, max(0, limit))).enumerated().compactMap { i, member in
+            guard member.online, member.bot == false, game(member) == nil,
+                  let id = member.id, Profile.validID(id) else { return nil }
+            return (i, id)
+        }
+    }
+
+    static func load(_ members: [Guild.Member], limit: Int, source: String) async -> [Int: Self] {
+        guard let base = usersURL(source) else { return [:] }
+        return await withTaskGroup(of: (Int, Self?).self) { group in
+            for (index, id) in lookups(members, limit: limit) {
+                group.addTask { (index, await fetch(id, from: base)) }
+            }
+            var result: [Int: Self] = [:]
+            for await (index, value) in group { result[index] = value }
+            return result
+        }
+    }
+}
+
 struct Peek {
     var name: String
     var icon: CGImage? = nil
@@ -104,6 +188,16 @@ struct Peek {
     var demo = false
     var rows: [Guild.Member] = []
     var faces: [Int: CGImage] = [:]
+    var rowActivities: [Int: RosterActivity] = [:]
+
+    func rowActivity(_ index: Int, at date: Date) -> RosterActivity? {
+        guard rows.indices.contains(index) else { return nil }
+        if let game = RosterActivity.game(rows[index]) { return game }
+        guard rows[index].online, let activity = rowActivities[index],
+              (activity.end ?? .distantFuture) > date else { return nil }
+        return activity
+    }
+
     var channels: [Guild.Channel] = []
     var members: [Guild.Member] = []
     var summaryFaces: [Int: CGImage] = [:]
@@ -119,6 +213,7 @@ struct Peek {
                          status: ["online", "online", "idle", "offline", "offline"][i],
                          game: i == 0 ? .init(name: "Minecraft") : nil, id: String(i))
         }
+        value.rowActivities[1] = RosterActivity(kind: .music, text: "Blue Hour")
         value.members = value.rows
         value.channels = [.init(id: "1", name: "Game_chat_1"), .init(id: "2", name: "Lounge")]
         return value
@@ -168,7 +263,7 @@ struct Peek {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    static func load(_ input: String, label: String, shortcut: Bool, roster: Bool = false, filter: String = "", source: String = "", favorites: Set<String> = []) async -> Peek {
+    static func load(_ input: String, label: String, shortcut: Bool, roster: Bool = false, filter: String = "", source: String = "", favorites: Set<String> = [], rowLimit: Int = 5) async -> Peek {
         if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return Peek(name: "CordPeek", notice: .setup) }
         guard let dest = Destination(input) else { return Peek(name: "Discord", notice: .invalid) }
         let title = label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -203,18 +298,22 @@ struct Peek {
                 if roster {
                     item.rows = filter.isEmpty ? item.members : guild.roster(matching: filter, favorites: item.favorites)
                 }
-                let urls = Set((summary + Array(item.rows.prefix(5))).compactMap(\.avatar_url))
+                let visible = Array(item.rows.prefix(min(5, max(0, rowLimit))))
+                let privateSource = item.supportsFavorites ? source : ""
+                async let details = RosterActivity.load(visible, limit: rowLimit, source: privateSource)
+                let urls = Set((summary + visible).compactMap(\.avatar_url))
                 var images: [String: CGImage] = [:]
                 await withTaskGroup(of: (String, CGImage?).self) { group in
                     for url in urls { group.addTask { (url, await avatar(url)) } }
                     for await (url, image) in group { images[url] = image }
                 }
-                for (index, member) in item.rows.prefix(5).enumerated() {
+                for (index, member) in visible.enumerated() {
                     if let url = member.avatar_url { item.faces[index] = images[url] }
                 }
                 for (index, member) in summary.enumerated() {
                     if let url = member.avatar_url { item.summaryFaces[index] = images[url] }
                 }
+                item.rowActivities = await details
                 item.icon = await icon
                 return item
             case 403, 404: notice = source.isEmpty ? .unavailable : .missing

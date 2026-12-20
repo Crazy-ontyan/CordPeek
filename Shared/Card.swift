@@ -49,6 +49,7 @@ struct Card: View {
     let layout: PeekLayout
     let l: DisplayLanguage
     var reload: AnyView? = nil
+    var date: Date = .now
 
     func summary(_ server: Peek) -> some View {
         HStack(spacing: 5) {
@@ -129,10 +130,21 @@ struct Card: View {
                     }
                     Spacer(minLength: 1)
                     if member.channel_id != nil { Image(systemName: "headphones").font(.caption2) }
-                    Text(member.game?.name ?? status(member))
+                    if let activity = item.rowActivity(index, at: date) {
+                        HStack(spacing: 4) {
+                            if activity.kind == .music {
+                                Image(systemName: "music.note").accessibilityLabel(l("音楽", "Music"))
+                            }
+                            Text(verbatim: activity.text).lineLimit(1)
+                                .minimumScaleFactor(1).truncationMode(.tail)
+                        }
                         .font(.cord(size: compact ? 11 : 13))
-                        .foregroundStyle(member.game == nil ? Color.white.opacity(0.72) : Color(red: 0.69, green: 0.72, blue: 1))
-                        .truncationMode(.tail)
+                        .foregroundStyle(activity.kind == .music ? Color.mint : Color(red: 0.69, green: 0.72, blue: 1))
+                        .frame(minWidth: 65, maxWidth: compact ? 136 : 145, alignment: .trailing)
+                    } else {
+                        Text(status(member)).font(.cord(size: compact ? 11 : 13))
+                            .foregroundStyle(Color.white.opacity(0.72))
+                    }
                 }.padding(.horizontal, 14).frame(maxHeight: compact ? 44 : 56)
                     .accessibilityElement(children: .combine)
             }

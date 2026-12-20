@@ -52,7 +52,7 @@ struct Gallery: View {
             let index = layout == .pair || !servers.indices.contains(serverIndex) ? 0 : serverIndex
             let item = servers.indices.contains(index) ? servers[index] : Peek.sample
             let other = servers.count > 1 ? servers[1] : Peek(name: "Discord", notice: .invalid)
-            Card(item: item, second: other, layout: kind == 2 ? .inbox : layout, l: l)
+            Card(item: item, second: other, layout: kind == 2 ? .inbox : layout, l: l, date: now)
         }
     }
 

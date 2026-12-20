@@ -40,7 +40,7 @@ struct Options: WidgetConfigurationIntent {
 }
 
 struct Entry: TimelineEntry {
-    let date: Date
+    var date: Date
     let item: Peek
     var privateSource = false
     let second: Peek
@@ -69,7 +69,8 @@ struct Provider: AppIntentTimelineProvider {
         let filter = settings?.filter ?? configuration.filter ?? ""
         let favorites = Set(shared?.favorites ?? [])
         let first = await Peek.load(input.target, label: label, shortcut: shortcut,
-                                    roster: !layout.small, filter: filter, source: input.source, favorites: favorites)
+                                    roster: !layout.small, filter: filter, source: input.source, favorites: favorites,
+                                    rowLimit: layout == .compactRoster ? 3 : 5)
         var second = Peek(name: "CordPeek", notice: .setup)
         if layout == .pair {
             let other = settings?.server(second: true) ?? WidgetInput(configuration.another ?? "")
@@ -81,7 +82,13 @@ struct Provider: AppIntentTimelineProvider {
     func timeline(for configuration: Options, in context: Context) async -> Timeline<Entry> {
         let entry = await snapshot(for: configuration, in: context)
         let delay: TimeInterval = entry.privateSource ? 300 : 1200
-        return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(delay)))
+        let ends = Set(entry.item.rowActivities.values.compactMap(\.end).filter { $0 > entry.date })
+        let changes = ends.sorted().map { date in
+            var next = entry
+            next.date = date
+            return next
+        }
+        return Timeline(entries: [entry] + changes, policy: .after(entry.date.addingTimeInterval(delay)))
     }
 }
 
@@ -89,7 +96,7 @@ struct PeekWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "DiscordPeek", intent: Options.self, provider: Provider()) { entry in
             Card(item: entry.item, second: entry.second, layout: entry.layout, l: entry.language,
-                 reload: entry.item.notice == .shortcut ? nil : refreshButton(activity: false, l: entry.language))
+                 reload: entry.item.notice == .shortcut ? nil : refreshButton(activity: false, l: entry.language), date: entry.date)
                 .containerBackground(for: .widget) { panel }
                 .widgetURL(entry.item.url)
         }

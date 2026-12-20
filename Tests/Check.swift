@@ -32,6 +32,7 @@ struct Check {
         icons.icon_url = "https://example.org/icons/\(id)/hash.png"
         precondition(icons.iconURL(for: id) == nil)
         checkRosterPriority()
+        try checkRosterMusic()
         let members = (0..<105).map { i in
             Guild.Member(channel_id: nil, avatar_url: nil, username: "Account \(i)",
                          status: i == 0 ? "online" : "offline", game: nil, id: String(i), bot: i >= 100)
@@ -244,5 +245,57 @@ struct Check {
         precondition(empty.upcoming(at: now).isEmpty)
         let next = FavoriteRotation.cycle(favorites: ids, online: active, at: now.addingTimeInterval(1200), previous: cycle)
         precondition(next.ids.first != plan[3])
+    }
+
+    static func checkRosterMusic() throws {
+        let now = Date(timeIntervalSince1970: 100)
+        let id = "123456789012345678"
+        let json = """
+        {"data":{"discord_user":{"id":"\(id)","username":"Example"},"discord_status":"online",
+         "activities":[{"type":4,"name":"Custom Status","state":"Private"},
+                       {"type":2,"name":"BitChord","details":"A very long title (feat. Someone)","state":"Artist",
+                        "timestamps":{"start":80000,"end":130000}}],
+         "spotify":null,"listening_to_spotify":false}}
+        """
+        let p = try JSONDecoder().decode(Profile.Response.self, from: Data(json.utf8)).data!
+        let song = RosterActivity.select(p, at: now)!
+        precondition(song.kind == .music && song.text == "A very long title (feat. Someone)")
+        precondition(RosterActivity.select(p, at: now.addingTimeInterval(30)) == nil)
+        let status = p.activities[0]
+        let game = Presence.Game(type: 0, name: "Game", details: nil, state: nil, timestamps: nil)
+        let artist = Presence.Game(type: 2, name: "Other Player", details: " ", state: "Artist", timestamps: nil)
+        let player = Presence.Game(type: 0, name: "Apple Music", details: "Title", state: nil, timestamps: nil)
+        let empty = Presence.Game(type: 2, name: "Player", details: nil, state: nil, timestamps: nil)
+        func label(_ items: [Presence.Game], spotify: Bool = false, offline: Bool = false) -> String? {
+            let example = Presence(discord_user: p.discord_user, discord_status: offline ? "offline" : "online",
+                                   activities: items,
+                                   spotify: spotify ? .init(song: "Track", artist: "Name",
+                                                           timestamps: .init(start: nil, end: nil)) : nil,
+                                   listening_to_spotify: spotify)
+            return RosterActivity.select(example, at: now)?.text
+        }
+        precondition(label([artist, status, game], spotify: true) == "Game")
+        precondition(label([artist, status], spotify: true) == "Track")
+        precondition(label([artist, status]) == "Artist")
+        precondition(label([status, player]) == "Title")
+        precondition(label([status, empty]) == nil)
+        precondition(label([status]) == nil)
+        precondition(label([game], spotify: true, offline: true) == nil)
+        precondition(RosterActivity.usersURL("") == nil)
+        precondition(RosterActivity.usersURL("https://example.org/unrelated") == nil)
+        precondition(RosterActivity.usersURL("https://example.org/v1/guilds")?.absoluteString == "https://example.org/v1/users")
+        let members = (0..<6).map { i in
+            Guild.Member(channel_id: nil, avatar_url: nil, username: "Example",
+                         status: i == 1 ? "offline" : "online", game: i == 2 ? .init(name: "Game") : nil,
+                         id: String(123456789012345670 + i), bot: i == 4)
+        }
+        precondition(RosterActivity.lookups(members, limit: 3).map { $0.0 } == [0])
+        precondition(RosterActivity.lookups(members, limit: 5).map { $0.0 } == [0, 3])
+        var snapshot = Peek(name: "Guild", rows: members)
+        snapshot.rowActivities = [0: song, 1: song, 2: song]
+        precondition(snapshot.rowActivity(0, at: now) == song)
+        precondition(snapshot.rowActivity(1, at: now) == nil)
+        precondition(snapshot.rowActivity(2, at: now)?.kind == .game)
+        precondition(snapshot.rowActivity(0, at: now.addingTimeInterval(30)) == nil)
     }
 }
