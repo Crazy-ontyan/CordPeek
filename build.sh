@@ -24,14 +24,6 @@ test -x "$app/PlugIns/PeekWidget.appex/PeekWidget"
 for bundle in "$app/PlugIns/PeekWidget.appex" "$app"; do
   codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements Shared/CordPeek.entitlements "$bundle"
   codesign --verify --strict "$bundle"
-  codesign --display --entitlements - "$bundle" > "$stage/entitlements.plist"
-  python3 - "$stage/entitlements.plist" <<'PY'
-import plistlib, sys
-with open(sys.argv[1], 'rb') as f:
-    groups = plistlib.load(f)['com.apple.security.application-groups']
-if groups != ['group.dev.personal.discordpeek.shared']:
-    raise SystemExit("Missing CordPeek App Group")
-PY
 done
 ditto -c -k --keepParent "$stage/Payload" build/CordPeek.ipa
 unzip -tq build/CordPeek.ipa

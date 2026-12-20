@@ -26,7 +26,7 @@ struct ActivityCard: View {
 
     private func gameRow(_ game: Presence.Game) -> some View {
         HStack(spacing: compact ? 7 : 10) {
-            artwork(game.artworkURL == profile.gameURL ? profile.gameImage : nil, album: false)
+            artwork(profile.artwork(for: game), album: false)
             VStack(alignment: .leading, spacing: 1) {
                 Text(game.name).font(titleFont)
                 if compact, let start = game.timestamps?.begin, start <= date {
@@ -77,15 +77,17 @@ struct ActivityCard: View {
                     else if !compact || reload == nil { Text(fetched, style: .time).cordFont(.caption2).opacity(0.7) }
                     if let reload { reload }
                 }.padding(.horizontal, inset).padding(.vertical, 7).background(panel)
-                VStack(alignment: .leading, spacing: compact ? 9 : 10) {
-                    if let game = p.game(at: date) { gameRow(game) }
-                    if let track = p.song(at: date) { trackRow(track) }
-                    if p.game(at: date) == nil && p.song(at: date) == nil {
-                        if let other = p.additional(at: date).first {
-                            Label(other.summary, systemImage: other.symbol).font(titleFont).lineLimit(3)
-                        } else {
-                            Text(l("公開中のアクティビティなし", "No shared activity")).cordFont(.caption).lineLimit(2)
-                        }
+                let visible = p.display(at: date, limit: 2)
+                VStack(alignment: .leading, spacing: compact ? 8 : 9) {
+                    ForEach(visible.games.indices, id: \.self) { i in gameRow(visible.games[i]) }
+                    if let track = visible.music { trackRow(track) }
+                    ForEach(visible.other.indices, id: \.self) { i in
+                        let other = visible.other[i]
+                        Label(other.summary, systemImage: other.symbol)
+                            .font(titleFont).lineLimit(visible.count == 1 ? 3 : 2)
+                    }
+                    if visible.count == 0 {
+                        Text(l("公開中のアクティビティなし", "No shared activity")).cordFont(.caption).lineLimit(2)
                     }
                 }.padding(.horizontal, inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
@@ -168,8 +170,8 @@ struct ActivityListCard: View {
 
     private func person(_ profile: Profile, index: Int) -> some View {
         let p = profile.presence
-        let game = p?.game(at: date)
-        let song = p?.song(at: date)
+        let visible = p?.display(at: date, limit: 2) ?? Presence.Display()
+        let song = visible.music
         let status = p?.discord_status ?? ""
         let side: CGFloat = list.profiles.count > 3 ? 36 : 41
         return HStack(spacing: 11) {
@@ -182,7 +184,8 @@ struct ActivityListCard: View {
                 Text(p?.discord_user.global_name ?? p?.discord_user.username ??
                      l("ユーザー \(index + 1)", "User \(index + 1)"))
                     .font(.cord(size: 14, weight: .bold))
-                if let game {
+                ForEach(visible.games.indices, id: \.self) { i in
+                    let game = visible.games[i]
                     HStack(spacing: 5) {
                         Image(systemName: "gamecontroller.fill").foregroundStyle(iris).frame(width: 15)
                         Text(game.name)
@@ -197,7 +200,7 @@ struct ActivityListCard: View {
                         Image(systemName: "music.note").foregroundStyle(.green).frame(width: 15)
                         Text(song.song + " · " + song.artist)
                     }
-                    if game == nil || list.profiles.count < 4 {
+                    if visible.count == 1 || list.profiles.count < 4 {
                         if let start = song.timestamps.begin, let end = song.timestamps.finish, start < end {
                             ProgressView(timerInterval: start...end, countsDown: false,
                                          label: { EmptyView() }, currentValueLabel: { EmptyView() })
@@ -205,10 +208,12 @@ struct ActivityListCard: View {
                         }
                     }
                 }
-                if game == nil && song == nil {
-                    if let other = p?.additional(at: date).first {
-                        Label(other.summary, systemImage: other.symbol)
-                    } else if p == nil {
+                ForEach(visible.other.indices, id: \.self) { i in
+                    let other = visible.other[i]
+                    Label(other.summary, systemImage: other.symbol)
+                }
+                if visible.count == 0 {
+                    if p == nil {
                         Text(problem(profile.problem)).foregroundStyle(.secondary)
                     } else {
                         Text(status == "offline" ? l("オフライン", "Offline") :
@@ -217,12 +222,12 @@ struct ActivityListCard: View {
                 }
             }.font(.cord(size: 12)).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 5) {
-                if let game {
-                    Artwork(image: game.artworkURL == profile.gameURL ? profile.gameImage : nil,
-                            album: false, side: song == nil ? side : 30, demo: profile.demo, alternate: index == 2)
+                ForEach(visible.games.indices, id: \.self) { i in
+                    Artwork(image: profile.artwork(for: visible.games[i]),
+                            album: false, side: visible.count == 1 ? side : 30, demo: profile.demo, alternate: index == 2)
                 }
                 if song != nil {
-                    Artwork(image: profile.albumImage, album: true, side: game == nil ? side : 30,
+                    Artwork(image: profile.albumImage, album: true, side: visible.count == 1 ? side : 30,
                             demo: profile.demo, alternate: index == 1)
                 }
             }

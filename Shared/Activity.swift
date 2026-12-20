@@ -70,16 +70,27 @@ struct Presence: Decodable {
     let activities: [Game]
     let spotify: Track?
     let listening_to_spotify: Bool
-    func additional(at date: Date) -> [Game] {
-        activities.filter {
-            (1...5).contains($0.type) && ($0.timestamps?.finish ?? .distantFuture) > date
-                && !($0.type == 2 && $0.name == "Spotify" && spotify != nil)
-        }.sorted { $0.type != 4 && $1.type == 4 }
+    struct Display {
+        var games: [Game] = []
+        var music: Track?
+        var other: [Game] = []
+        var count: Int { games.count + (music == nil ? 0 : 1) + other.count }
     }
 
-    func game(at date: Date) -> Game? {
-        activities.first { $0.type == 0 && ($0.timestamps?.finish ?? .distantFuture) > date }
+    func display(at date: Date, limit: Int = .max) -> Display {
+        // Fill the available rows only after removing expired items. Preserve the
+        // provider's order for ties, including multiple simultaneous games.
+        let current = activities.filter { ($0.timestamps?.finish ?? .distantFuture) > date }
+        let games = Array(current.filter { $0.type == 0 }.prefix(max(0, limit)))
+        let track = games.count < limit ? song(at: date) : nil
+        let listening = current.filter { $0.type == 2 && !($0.name == "Spotify" && spotify != nil) }
+        let watching = current.filter { [1, 3, 5].contains($0.type) }
+        let statuses = current.filter { $0.type == 4 }
+        let capacity = max(0, limit) - games.count - (track == nil ? 0 : 1)
+        return Display(games: games, music: track,
+                       other: Array((listening + watching + statuses).prefix(capacity)))
     }
+
     func song(at date: Date) -> Track? {
         guard listening_to_spotify, let spotify, (spotify.timestamps.finish ?? .distantFuture) > date else { return nil }
         return spotify
@@ -90,8 +101,10 @@ struct Profile {
     struct Response: Decodable { let data: Presence? }
     var presence: Presence? = nil
     var image: CGImage? = nil
-    var gameURL: URL? = nil
-    var gameImage: CGImage? = nil
+    var gameImages: [URL: CGImage] = [:]
+    func artwork(for game: Presence.Game) -> CGImage? {
+        game.artworkURL.flatMap { gameImages[$0] }
+    }
     var albumImage: CGImage? = nil
     var problem: Notice? = nil
     var revision: String? = nil
@@ -135,13 +148,16 @@ struct Profile {
             guard let p = try JSONDecoder().decode(Response.self, from: data).data,
                   p.discord_user.id == id else { return Profile(problem: .failed) }
             let now = Date()
-            let gameURL = p.game(at: now)?.artworkURL
+            let gameURLs = Set(p.display(at: now, limit: 2).games.compactMap(\.artworkURL))
             let avatarURL = p.discord_user.avatar.map { "https://cdn.discordapp.com/avatars/\(id)/\($0).png?size=128" }
             async let avatar = Peek.avatar(avatarURL)
-            async let game = Peek.thumbnail(gameURL)
             async let cover = Peek.thumbnail(p.song(at: now)?.coverURL)
-            return await Profile(presence: p, image: avatar, gameURL: gameURL,
-                                 gameImage: game, albumImage: cover,
+            var images: [URL: CGImage] = [:]
+            await withTaskGroup(of: (URL, CGImage?).self) { group in
+                for url in gameURLs { group.addTask { (url, await Peek.thumbnail(url)) } }
+                for await (url, image) in group { images[url] = image }
+            }
+            return await Profile(presence: p, image: avatar, gameImages: images, albumImage: cover,
                                  revision: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-CordPeek-Revision"))
         } catch { return Profile(problem: .failed) }
     }

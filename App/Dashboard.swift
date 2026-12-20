@@ -138,9 +138,8 @@ private struct FriendActivity: View {
 
     var body: some View {
         let p = profile.presence
-        let game = p?.game(at: date)
-        let track = p?.song(at: date)
-        let extra = p?.additional(at: date) ?? []
+        let visible = p?.display(at: date) ?? Presence.Display()
+        let extra = visible.other
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Avatar(index: index, photo: profile.image, demo: profile.demo, status: p?.discord_status ?? "", side: 32)
@@ -152,9 +151,11 @@ private struct FriendActivity: View {
                                  l: l, favorites: $favorites)
                 }
             }
-            if let game {
+            ForEach(visible.games.indices, id: \.self) { i in
+                let game = visible.games[i]
+                if i > 0 { Divider() }
                 HStack(spacing: 11) {
-                    Artwork(image: profile.gameURL == game.artworkURL ? profile.gameImage : nil,
+                    Artwork(image: profile.artwork(for: game),
                             album: false, side: 46, demo: profile.demo, alternate: index == 2)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(game.name).cordFont(.headline)
@@ -173,8 +174,8 @@ private struct FriendActivity: View {
                     }
                 }
             }
-            if let track {
-                if game != nil { Divider() }
+            if let track = visible.music {
+                if !visible.games.isEmpty { Divider() }
                 HStack(spacing: 11) {
                     Artwork(image: profile.albumImage, album: true, side: 46, demo: profile.demo, alternate: index == 1)
                     VStack(alignment: .leading, spacing: 4) {
@@ -193,7 +194,7 @@ private struct FriendActivity: View {
                 Label(activity.summary, systemImage: activity.symbol)
                     .cordFont(.subheadline).foregroundStyle(Ink.quiet, Ink.accents[0])
             }
-            if game == nil && track == nil && extra.isEmpty {
+            if visible.count == 0 {
                 Text(profile.problem == .unavailable ? l("取得先で未公開", "No public profile") :
                         profile.problem?.title(l) ?? l("公開中のアクティビティなし", "No shared activity"))
                     .cordFont(.subheadline).foregroundStyle(Ink.quiet)

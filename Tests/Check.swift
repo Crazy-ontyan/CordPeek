@@ -49,12 +49,29 @@ struct Check {
          "spotify":{"song":"Track","artist":"Artist","timestamps":{}},"listening_to_spotify":true}
         """
         let live = try JSONDecoder().decode(Presence.self, from: Data(extended.utf8))
-        precondition(live.additional(at: .now).map(\.summary) == ["Video · Episode", "Shared status"])
+        precondition(live.display(at: .now).other.map(\.summary) == ["Video · Episode", "Shared status"])
         precondition(live.song(at: .now)?.song == "Track")
         let profile = Profile.sample.presence!
-        precondition(profile.game(at: .now)?.name == "Minecraft")
+        precondition(profile.display(at: .now).games.first?.name == "Minecraft")
         precondition(profile.song(at: .now)?.artist == "Aoi")
         precondition(profile.song(at: Date().addingTimeInterval(181)) == nil)
+        let gameNow = profile.display(at: .now).games[0]
+        let status = live.activities[0]
+        let otherMusic = Presence.Game(type: 2, name: "Player", details: "Track", state: nil, timestamps: nil)
+        func rows(_ items: [Presence.Game], music: Bool = false, limit: Int = 2) -> Presence.Display {
+            Presence(discord_user: profile.discord_user, discord_status: "online", activities: items,
+                     spotify: music ? profile.spotify : nil, listening_to_spotify: music)
+                .display(at: .now, limit: limit)
+        }
+        let both = rows([status, gameNow], music: true)
+        precondition(both.count == 2 && both.games.count == 1 && both.music != nil && both.other.isEmpty)
+        precondition(rows([status, gameNow]).other.first?.type == 4)
+        precondition(rows([status], music: true).count == 2)
+        precondition(rows([status, otherMusic]).other.map(\.type) == [2, 4])
+        precondition(rows([status, gameNow, gameNow], music: true).games.count == 2)
+        precondition(rows([status, gameNow, gameNow], music: true, limit: .max).count == 4)
+        precondition(rows([live.activities[2], status, gameNow]).count == 2)
+        precondition(profile.display(at: Date().addingTimeInterval(181), limit: 2).count == 1)
         let empty = await ActivityList.load("", large: true)
         precondition(empty.profiles.isEmpty)
         let unconfigured = await Peek.load("", label: "", shortcut: false)

@@ -4,6 +4,23 @@ import sys
 from zipfile import ZipFile
 
 
+def check_group(executable, path):
+    # Read the embedded XML entitlements blob in the signed executable, not
+    # codesign's presentation output, which varies between macOS releases.
+    magic = bytes.fromhex("fade7171")
+    offset = executable.rfind(magic)
+    while offset >= 0:
+        size = int.from_bytes(executable[offset + 4:offset + 8], "big")
+        if 8 < size <= len(executable) - offset:
+            blob = executable[offset + 8:offset + size].rstrip(b"\0")
+            if blob.startswith((b"<?xml", b"<plist")):
+                props = plistlib.loads(blob, fmt=plistlib.FMT_XML)
+                if props.get("com.apple.security.application-groups") == ["group.dev.personal.discordpeek.shared"]:
+                    return
+        offset = executable.rfind(magic, 0, offset)
+    raise ValueError(f"Missing CordPeek App Group entitlement in {path}")
+
+
 def check(ipa):
     app = "Payload/CordPeek.app/"
     widget = app + "PlugIns/PeekWidget.appex/"
@@ -20,8 +37,7 @@ def check(ipa):
                 if archive.getinfo(path + name).file_size == 0:
                     raise ValueError(f"Empty file {path + name}")
             executable = archive.read(path + info["CFBundleExecutable"])
-            if b"group.dev.personal.discordpeek.shared" not in executable:
-                raise ValueError(f"Missing shared container identifier in {path}")
+            check_group(executable, path)
             if archive.getinfo(path + "_CodeSignature/CodeResources").file_size == 0:
                 raise ValueError(f"Missing signing resources in {path}")
             return info
