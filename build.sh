@@ -22,3 +22,4 @@ test -x "$app/CordPeek"
 test -x "$app/PlugIns/PeekWidget.appex/PeekWidget"
 ditto -c -k --keepParent "$stage/Payload" build/CordPeek.ipa
 unzip -tq build/CordPeek.ipa
+python3 Tests/check_ipa.py build/CordPeek.ipa
