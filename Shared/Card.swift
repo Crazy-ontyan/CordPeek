@@ -45,20 +45,16 @@ struct ServerIcon: View {
 
 struct ServerBanner: View {
     let server: Peek
+    var fallback: Color = panel
+    var dimming: Double = 0
 
     var body: some View {
-        LinearGradient(colors: [.indigo, .purple, panel], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay {
-                if let image = server.banner {
-                    Image(decorative: image, scale: 1).resizable().scaledToFill()
-                } else if let icon = server.icon {
-                    Image(decorative: icon, scale: 1).resizable().scaledToFill()
-                        .scaleEffect(1.15).blur(radius: 14)
-                } else if server.demo, let sample = UIImage(named: "NightRidge") {
-                    Image(uiImage: sample).resizable().scaledToFill()
-                }
+        fallback.overlay {
+            if let image = server.banner {
+                Image(decorative: image, scale: 1).resizable().scaledToFill()
+                    .overlay(.black.opacity(dimming))
             }
-            .clipped().accessibilityHidden(true)
+        }.clipped().accessibilityHidden(true)
     }
 }
 
@@ -94,7 +90,7 @@ struct Card: View {
 
     var banner: some View {
         ZStack {
-            ServerBanner(server: item).overlay(.black.opacity(0.38))
+            ServerBanner(server: item, dimming: 0.38)
             Text(item.name).cordFont(.headline, weight: .bold).shadow(radius: 4).padding(.horizontal, 8)
         }.frame(maxHeight: .infinity)
     }
@@ -114,11 +110,7 @@ struct Card: View {
                 }
                 if let reload { reload }
             }.padding(.horizontal, 13).frame(height: compact ? 38 : 50)
-                .background {
-                    if item.banner != nil {
-                        ServerBanner(server: item).overlay(.black.opacity(0.62))
-                    } else { panel }
-                }
+                .background { ServerBanner(server: item, dimming: 0.62) }
             if item.rows.isEmpty {
                 Text(item.notice?.title(l) ?? l("該当者なし", "No matches"))
                     .cordFont(.subheadline).frame(maxHeight: .infinity)

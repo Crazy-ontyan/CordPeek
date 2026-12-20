@@ -220,7 +220,7 @@ struct ServerScreen: View {
                         }.pickerStyle(.segmented)
                     }
                     VStack(spacing: 0) {
-                        ServerBanner(server: s).frame(height: 120)
+                        ServerBanner(server: s, fallback: Ink.pair(0xe0e2ee, 0x303239)).frame(height: 120)
                         HStack(spacing: 10) {
                             ServerIcon(server: s, size: 46)
                             VStack(alignment: .leading, spacing: 4) {

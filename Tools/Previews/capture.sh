@@ -61,7 +61,7 @@ for lang in ja en; do
     if [[ "$lang" == en ]]; then locale=en_US; fi
     xcrun simctl ui "$device" appearance dark
     tab=0
-    for screen in home servers widgets settings light; do
+    for screen in home servers widgets settings light servers-light; do
         exportCover=NO
         theme=system
         if [[ "$screen" == home ]]; then exportCover=YES; fi
@@ -70,10 +70,11 @@ for lang in ja en; do
             xcrun simctl ui "$device" appearance light
             theme=dark
         fi
-        if [[ "$screen" == light ]]; then
+        if [[ "$screen" == light || "$screen" == servers-light ]]; then
             xcrun simctl ui "$device" appearance dark
             theme=light
             tab=0
+            if [[ "$screen" == servers-light ]]; then tab=1; fi
         fi
         echo "Capturing $lang / $screen"
         launch_screen
