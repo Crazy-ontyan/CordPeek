@@ -151,6 +151,15 @@ struct ActivityList {
     static let limit = 4
     let profiles: [Profile]
 
+    // Preserve the saved offset for star actions and widget slots even when status changes.
+    var onlineFirst: [(offset: Int, element: Profile)] {
+        let entries = Array(profiles.enumerated())
+        func connected(_ item: (offset: Int, element: Profile)) -> Bool {
+            ["online", "idle", "dnd"].contains(item.element.presence?.discord_status ?? "")
+        }
+        return entries.filter(connected) + entries.filter { !connected($0) }
+    }
+
     var revision: String? {
         guard let first = profiles.first?.revision, profiles.allSatisfy({ $0.revision == first }) else { return nil }
         return first

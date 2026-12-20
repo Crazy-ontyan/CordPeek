@@ -64,7 +64,7 @@ final class Library: ObservableObject {
         updated = value.profiles.isEmpty ? nil : Date()
     }
 
-    func refreshServers(_ first: String, _ second: String, _ title: String, _ filter: String, _ shortcut: Bool, _ serverSource: String, automatic: Bool = false) async {
+    func refreshServers(_ first: String, _ second: String, _ title: String, _ filter: String, _ shortcut: Bool, _ serverSource: String, favorites: Set<String>, automatic: Bool = false) async {
         serversRequest += 1
         let request = serversRequest
         loadingServers = servers.isEmpty
@@ -72,7 +72,7 @@ final class Library: ObservableObject {
         #if targetEnvironment(simulator)
         if UserDefaults.standard.object(forKey: "previewTab") != nil { servers = [.rosterDemo, .second]; return }
         #endif
-        async let a = Peek.load(first, label: title, shortcut: shortcut, roster: true, filter: filter, source: serverSource)
+        async let a = Peek.load(first, label: title, shortcut: shortcut, roster: true, filter: filter, source: serverSource, favorites: favorites)
         let results: [Peek]
         if automatic, servers.count == 2, Date().timeIntervalSince(lastSecondRefresh) < 60 {
             results = [await a, servers[1]]
@@ -118,6 +118,18 @@ struct RootView: View {
     @State private var peopleRevision = 0
     @State private var serverRevision = 0
     private var favorites: String { ids.isEmpty ? user : ids }
+    @State private var sharingAvailable = false
+    private var widgetSettings: WidgetSettings {
+        WidgetSettings(favorites: ActivityList.ids(favorites), source: source,
+                       first: first, second: second, serverSource: serverSource, label: label,
+                       filter: filter, shortcut: shortcut, language: language.rawValue)
+    }
+
+    private func publishSettings(_ value: WidgetSettings) {
+        sharingAvailable = WidgetStore.save(value)
+        if sharingAvailable { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
     private var usesBot: Bool {
         !first.isEmpty && !shortcut && BotConfig.linked(serverSource: serverSource, source: source)
     }
@@ -128,7 +140,7 @@ struct RootView: View {
             library.people = ActivityList(profiles: [])
             library.updated = nil
             peopleRevision += 1
-            WidgetCenter.shared.reloadTimelines(ofKind: "PeekActivity")
+            serverRevision += 1
         })
     }
 
@@ -152,10 +164,10 @@ struct RootView: View {
             case .servers:
                 ServerScreen(l: l, edit: { editor = .servers }, connect: { connecting = true },
                              usesBot: usesBot, favorites: favoriteIDs, showHome: { selected = .home })
-                    .refreshable { await library.refreshServers(first, second, label, filter, shortcut, serverSource) }
+                    .refreshable { await library.refreshServers(first, second, label, filter, shortcut, serverSource, favorites: Set(widgetSettings.favorites)) }
             case .widgets:
                 Gallery(l: l, ids: favorites, first: first, second: second, source: source, serverSource: serverSource,
-                        shortcut: shortcut, label: label, filter: filter, editor: $editor, chooseFavorites: chooseFavorites)
+                        shortcut: shortcut, label: label, filter: filter, sharingAvailable: sharingAvailable, editor: $editor, chooseFavorites: chooseFavorites)
             case .settings:
                 Preferences(language: $language, accent: $accent, source: source, editor: $editor, connect: { connecting = true }, chooseFavorites: chooseFavorites)
             }
@@ -185,7 +197,7 @@ struct RootView: View {
             guard phase == .active, selected == .servers || selected == .widgets else { return }
             var automatic = false
             while !Task.isCancelled {
-                await library.refreshServers(first, second, label, filter, shortcut, serverSource, automatic: automatic)
+                await library.refreshServers(first, second, label, filter, shortcut, serverSource, favorites: Set(widgetSettings.favorites), automatic: automatic)
                 if first.isEmpty || shortcut || Task.isCancelled { return }
                 automatic = true
                 do {
@@ -195,10 +207,12 @@ struct RootView: View {
                 } catch { return }
             }
         }
+        .onChange(of: widgetSettings, initial: true) { _, settings in publishSettings(settings) }
         .onChange(of: selected) { _, _ in peopleRevision += 1; serverRevision += 1 }
         .onChange(of: phase) { _, next in
             peopleRevision += 1
             serverRevision += 1
+            if next == .active && !sharingAvailable { publishSettings(widgetSettings) }
             if next == .background {
                 if !favorites.isEmpty { library.notifyWidgets("PeekActivity") }
                 if !first.isEmpty && !shortcut { library.notifyWidgets("DiscordPeek") }
@@ -242,7 +256,6 @@ struct RootView: View {
                     source = draft.source.trimmingCharacters(in: .whitespacesAndNewlines)
                     peopleRevision += 1
                 }
-                WidgetCenter.shared.reloadAllTimelines()
             }
         }
     }
@@ -310,8 +323,8 @@ struct EditScreen: View {
                         TextField("https://example.org/v1/users", text: $source).keyboardType(.URL)
                         Text(l("空欄ならLanyardを使います。自分のAPIは末尾に /ユーザーID を付けてLanyardと同じ形式で取得します。Botトークンは入力しないでください。",
                                "Leave blank for Lanyard. Your API must return Lanyard-compatible data at /{userID}. Never enter a bot token."))
-                        Text(l("保存すると登録済みのIDをこの取得先に送信します。ウィジェットでは別途URLを設定してください。",
-                               "Saving sends your saved IDs here. Set the URL separately in each widget."))
+                        Text(l("保存すると登録済みのIDをこの取得先に送信します。自動連携中のウィジェットにも反映します。",
+                               "Saving sends your saved IDs here. Linked widgets will also use this URL."))
                     }
                 }
                 if let issue { Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }

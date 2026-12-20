@@ -97,7 +97,7 @@ struct HomeScreen: View {
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
-                            ForEach(Array(library.people.profiles.enumerated()), id: \.offset) { i, profile in
+                            ForEach(library.people.onlineFirst, id: \.offset) { i, profile in
                                 let p = profile.presence
                                 VStack(spacing: 6) {
                                     Avatar(index: i, photo: profile.image, demo: profile.demo, status: p?.discord_status ?? "", side: 54)
@@ -111,7 +111,7 @@ struct HomeScreen: View {
                     Text(l("アクティビティ", "Activity")).cordFont(.title3, weight: .bold)
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
                         LazyVStack(spacing: 12) {
-                            ForEach(Array(library.people.profiles.enumerated()), id: \.offset) { index, profile in
+                            ForEach(library.people.onlineFirst, id: \.offset) { index, profile in
                                 FriendActivity(profile: profile, index: index, date: timeline.date, l: l,
                                                favoriteID: usesBot && favorites.indices.contains(index) ? favorites[index] : nil,
                                                favorites: $favorites)
@@ -225,7 +225,8 @@ struct ServerScreen: View {
                     }
                     VStack(spacing: 0) {
                         Color.clear.frame(height: 102).overlay(Image("NightRidge").resizable().scaledToFill()).clipped().accessibilityHidden(true)
-                        HStack {
+                        HStack(spacing: 10) {
+                            ServerIcon(server: s, size: 46)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(s.name).cordFont(.title2, weight: .bold)
                                 Text(s.notice?.title(l) ?? l("\(s.online)人オンライン", "\(s.online) online"))

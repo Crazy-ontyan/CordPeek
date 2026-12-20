@@ -19,6 +19,11 @@ def check(ipa):
                          "ja.lproj/Localizable.strings", "en.lproj/Localizable.strings"]:
                 if archive.getinfo(path + name).file_size == 0:
                     raise ValueError(f"Empty file {path + name}")
+            executable = archive.read(path + info["CFBundleExecutable"])
+            if b"group.dev.personal.discordpeek.shared" not in executable:
+                raise ValueError(f"Missing shared container identifier in {path}")
+            if archive.getinfo(path + "_CodeSignature/CodeResources").file_size == 0:
+                raise ValueError(f"Missing signing resources in {path}")
             return info
 
         main = bundle(app)

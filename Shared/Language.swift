@@ -22,15 +22,15 @@ enum DisplayLanguage: String, AppEnum, CaseIterable, Identifiable {
 }
 
 enum PeekLayout: Int, CaseIterable, Identifiable {
-    case banner, pair, voice, roster, inbox
+    case banner, pair, compactRoster, roster, inbox
     var id: Int { rawValue }
     var small: Bool { self == .banner || self == .pair }
     func title(_ lang: DisplayLanguage) -> String {
         switch self {
         case .banner: return lang("バナー", "Banner")
         case .pair: return lang("2件", "Pair")
-        case .voice: return lang("通話", "Voice")
-        case .roster: return lang("一覧", "List")
+        case .compactRoster: return lang("一覧・中", "Medium")
+        case .roster: return lang("一覧・大", "Large")
         case .inbox: return lang("受信箱", "Inbox")
         }
     }

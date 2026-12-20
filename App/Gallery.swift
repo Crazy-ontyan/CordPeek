@@ -8,11 +8,12 @@ struct Gallery: View {
     let ids, first, second, source, serverSource: String
     let shortcut: Bool
     let label, filter: String
+    let sharingAvailable: Bool
     @Binding var editor: Editor?
     let chooseFavorites: () -> Void
     @State private var kind = 0
     @State private var size = 1
-    @State private var layout = PeekLayout.voice
+    @State private var layout = PeekLayout.compactRoster
     @State private var copied = ""
     @State private var person = 0
     @State private var page = 0
@@ -51,14 +52,8 @@ struct Gallery: View {
             let index = layout == .pair || !servers.indices.contains(serverIndex) ? 0 : serverIndex
             let item = servers.indices.contains(index) ? servers[index] : Peek.sample
             let other = servers.count > 1 ? servers[1] : Peek(name: "Discord", notice: .invalid)
-            Card(item: forCard(item), second: other, layout: kind == 2 ? .inbox : layout, l: l)
+            Card(item: item, second: other, layout: kind == 2 ? .inbox : layout, l: l)
         }
-    }
-
-    private func forCard(_ value: Peek) -> Peek {
-        var result = value
-        if layout == .voice { result.faces = value.voiceFaces }
-        return result
     }
 
     private func copyButton(_ value: String, _ title: String) -> some View {
@@ -125,26 +120,45 @@ struct Gallery: View {
                         Button { if kind == 0 { chooseFavorites() } else { editor = action } } label: {
                             Label(action.title(l), systemImage: "plus").frame(maxWidth: .infinity, minHeight: 46)
                         }.cordFont(.headline).foregroundStyle(.white).background(Ink.fills[accent], in: Capsule())
-                    } else {
-                        copyButton(WidgetInput.copy(target, source: endpoint),
-                                   endpoint.isEmpty ? l("ID・リンクをコピー", "Copy ID or Link") : l("取得先とIDをまとめてコピー", "Copy Source and IDs"))
-                        if kind == 1 && layout == .pair && !second.isEmpty {
-                            copyButton(second, l("2件目をコピー", "Copy Second Server"))
-                        }
                     }
                     VStack(alignment: .leading, spacing: 10) {
-                        Label(l("ホーム画面に追加", "Add to Home Screen"), systemImage: "plus.square.dashed").cordFont(.headline)
-                        Text(l("ホーム画面でCordPeekを追加し、長押しして「ウィジェットを編集」からIDを貼り付けます。",
-                               "Add CordPeek on the Home Screen. Long press, choose Edit Widget and paste the ID."))
-                        if !endpoint.isEmpty {
-                            Text(l("コピーした設定をそのままID欄に貼り付けます。取得先も含まれています。IDだけでは公開APIを使います。",
-                                   "Paste the entire value in the ID field. It includes your endpoint. IDs alone use the default public service."))
+                        if sharingAvailable {
+                            Label(l("アプリと自動連携", "Linked to the app"), systemImage: "checkmark.circle.fill")
+                                .cordFont(.headline).foregroundStyle(Ink.accents[1])
+                            if kind == 0 {
+                                Text(l("アクティビティを追加すると、お気に入りが自動で反映されます。IDの入力は不要です。",
+                                       "Add the Activity widget to follow your favorites automatically. No IDs required."))
+                                if !large {
+                                    Text(l("「ウィジェットを編集」で「お気に入りをランダム表示」をオンにすると、約5分ごとに表示する人が替わります。切り替え時刻はiOSが調整します。",
+                                           "Enable Shuffle Favorites in Edit Widget to rotate people at roughly five-minute intervals. iOS controls the timing."))
+                                }
+                                if idList.count > (large ? ActivityList.limit : 1) {
+                                    Text(large
+                                         ? l("大サイズは4人ずつ表示します。ウィジェットの編集で「表示位置」を\(page + 1)にすると、この組を表示します。",
+                                             "Large shows four at a time. Set Position to \(page + 1) in Edit Widget to show this group.")
+                                         : l("ウィジェットの編集で「表示位置」を\(person + 1)にすると、この人を表示します。",
+                                             "Set Position to \(person + 1) in Edit Widget to show this person."))
+                                }
+                            } else {
+                                Text(l("サーバーを追加すると、アプリの設定を使います。オンラインを優先し、同じ区分では★を先に表示します。",
+                                       "Add Servers to use the app’s settings. Online members come first, with favorites first within each group."))
+                                if layout == .pair { Text(l("小サイズの編集で「2件表示」をオンにします。", "Enable Two Servers on a small widget.")) }
+                                else if serverIndex == 1 { Text(l("ウィジェットの編集で「2件目を表示」をオンにします。", "Enable Show Second Server in Edit Widget.")) }
+                            }
+                        } else {
+                            Label(l("共有設定を確認", "Check sharing"), systemImage: "exclamationmark.triangle").cordFont(.headline)
+                            Text(l("共有領域を開けません。署名時にApp Groupsと拡張機能を保持するか、手動設定を使ってください。",
+                                   "Shared storage is unavailable. Keep App Groups and the widget extension when signing, or use manual settings."))
                         }
-                        if kind == 1 {
-                            Text(small ? l("小サイズ", "Small") : large ? l("大サイズ", "Large") : l("中サイズ", "Medium"))
-                            if layout == .pair { Text(l("「2件表示」をオンにして両方のIDを入力します。", "Enable Two Servers and enter both IDs.")) }
-                            if shortcut { Text(l("「ショートカットのみ」をオンにします。","Enable Shortcut Only.")) }
-                            if !label.isEmpty || !filter.isEmpty { Text(l("表示名や絞り込みも個別に設定します。", "Set the name and filter separately.")) }
+                        if !target.isEmpty {
+                            DisclosureGroup(l("手動で固定する", "Pin manually")) {
+                                Text(l("ウィジェットの編集で「アプリと自動連携」をオフにし、コピーした値をID欄に貼り付けます。",
+                                       "Turn off Sync with App in Edit Widget, then paste the copied value into the ID field."))
+                                copyButton(WidgetInput.copy(target, source: endpoint), l("設定をコピー", "Copy Settings"))
+                                if kind == 1 && layout == .pair && !second.isEmpty {
+                                    copyButton(second, l("2件目をコピー", "Copy Second Server"))
+                                }
+                            }
                         }
                     }.cordFont(.subheadline).padding(16).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Ink.cell, in: RoundedRectangle(cornerRadius: 18))

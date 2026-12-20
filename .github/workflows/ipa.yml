@@ -38,7 +38,7 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           command -v xcodegen || brew install xcodegen
           xcodegen --version
-      - name: Test and build unsigned IPA
+      - name: Test, build and verify App Group signatures
         run: bash build.sh
       - name: Upload SideStore package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

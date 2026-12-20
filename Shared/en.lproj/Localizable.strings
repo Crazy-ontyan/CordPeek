@@ -4,10 +4,10 @@
 "Server ID or link" = "Server ID or link";
 "Display name" = "Display name";
 "Shortcut only" = "Shortcut only";
-"Name filter (large)" = "Name filter (large)";
+"Name filter (medium and large)" = "Name filter (medium and large)";
 "Two servers (small)" = "Two servers (small)";
 "Second server ID or link" = "Second server ID or link";
-"Online members and voice channels" = "Online members and voice channels";
+"Server members and activities" = "Server members and activities";
 "Activity" = "Activity";
 "Discord IDs (large: up to 4, comma-separated)" = "Discord IDs (large: up to 4, comma-separated)";
 "Games and Spotify via CordPeek Bot or Lanyard" = "Games and Spotify via CordPeek Bot or Lanyard";
@@ -17,3 +17,7 @@
 
 "Custom API URL (optional)" = "Custom API URL (optional)";
 "Refresh" = "Refresh";
+"Sync with App" = "Sync with App";
+"Position (group for large)" = "Position (group for large)";
+"Show Second Server" = "Show Second Server";
+"Shuffle favorites (small and medium)" = "Shuffle favorites (small and medium)";

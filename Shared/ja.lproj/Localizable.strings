@@ -4,10 +4,10 @@
 "Server ID or link" = "サーバーID または リンク";
 "Display name" = "表示名";
 "Shortcut only" = "ショートカットのみ";
-"Name filter (large)" = "名前で絞り込み（大）";
+"Name filter (medium and large)" = "名前で絞り込み（中・大）";
 "Two servers (small)" = "2件表示（小）";
 "Second server ID or link" = "2件目のサーバーID または リンク";
-"Online members and voice channels" = "オンラインのメンバーと通話チャンネル";
+"Server members and activities" = "サーバーのメンバーとアクティビティ";
 "Activity" = "アクティビティ";
 "Discord IDs (large: up to 4, comma-separated)" = "Discord ID（大はカンマ区切りで4人まで）";
 "Games and Spotify via CordPeek Bot or Lanyard" = "CordPeek BotまたはLanyardのゲームとSpotify";
@@ -17,3 +17,7 @@
 
 "Custom API URL (optional)" = "自分のAPIのURL（任意）";
 "Refresh" = "更新";
+"Sync with App" = "アプリと自動連携";
+"Position (group for large)" = "表示位置（大はグループ番号）";
+"Show Second Server" = "2件目を表示";
+"Shuffle favorites (small and medium)" = "お気に入りをランダム表示（小・中）";

@@ -28,7 +28,7 @@ private struct WidgetBoard: View {
                             .frame(width: 158, height: 158)
                             .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
                     }
-                    Card(item: .sample, layout: .voice, l: language)
+                    Card(item: .rosterDemo, layout: .compactRoster, l: language)
                         .frame(width: 338, height: 158)
                         .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
                 }

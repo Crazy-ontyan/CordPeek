@@ -36,8 +36,15 @@ struct Guild: Decodable {
         var id: String? = nil
         var bot: Bool? = nil
 
-        var rank: Int {
-            (bot == true ? 2 : 0) + (status == "offline" ? 1 : 0)
+        func starred(in favorites: Set<String>) -> Bool {
+            guard bot != true, let id else { return false }
+            return favorites.contains(id)
+        }
+
+        var online: Bool { ["online", "idle", "dnd"].contains(status ?? "") }
+
+        func rank(in favorites: Set<String>) -> Int {
+            return (bot == true ? 4 : 0) + (online ? 0 : 2) + (starred(in: favorites) ? 0 : 1)
         }
     }
     let name: String
@@ -46,12 +53,23 @@ struct Guild: Decodable {
     let channels: [Channel]
     let members: [Member]
     var member_favorites: Bool? = nil
+    var icon_url: String? = nil
 
-    func roster(matching filter: String) -> [Member] {
+    func iconURL(for server: String) -> URL? {
+        guard let icon_url, let url = URL(string: icon_url),
+              url.scheme == "https", url.host == "cdn.discordapp.com", url.port == nil,
+              url.user == nil, url.password == nil, url.fragment == nil,
+              url.path.hasPrefix("/icons/\(server)/"), url.pathExtension == "png",
+              url.pathComponents.count == 4 else { return nil }
+        return url
+    }
+
+    func roster(matching filter: String, favorites: Set<String> = []) -> [Member] {
         let search = filter.trimmingCharacters(in: .whitespacesAndNewlines)
         return members.filter { search.isEmpty || ($0.username ?? "").localizedCaseInsensitiveContains(search) }
             .sorted {
-                if $0.rank != $1.rank { return $0.rank < $1.rank }
+                let a = $0.rank(in: favorites), b = $1.rank(in: favorites)
+                if a != b { return a < b }
                 return ($0.username ?? "").localizedCaseInsensitiveCompare($1.username ?? "") == .orderedAscending
             }
     }
@@ -75,9 +93,9 @@ enum Notice {
 
 struct Peek {
     var name: String
+    var icon: CGImage? = nil
     var online = 0
-    var voice = 0
-    var room: String? = nil
+    var favorites = Set<String>()
     var partial = false
     var notice: Notice? = nil
     var url: URL? = nil
@@ -88,18 +106,21 @@ struct Peek {
     var faces: [Int: CGImage] = [:]
     var channels: [Guild.Channel] = []
     var members: [Guild.Member] = []
-    var voiceURL: URL? = nil
-    var voiceFaces: [Int: CGImage] = [:]
-    static let sample = Peek(name: "Megabox", online: 5, voice: 5, room: "Game_chat_1", demo: true)
+    var summaryFaces: [Int: CGImage] = [:]
+    var summaryMembers: [Guild.Member] {
+        Array(members.lazy.filter { $0.online && $0.bot != true }.prefix(3))
+    }
+    static let sample = Peek(name: "Megabox", online: 3, demo: true)
     static var rosterDemo: Peek {
         var value = sample
-        value.rows = ["Sora", "Alex", "Mio", "Ren", "Haru"].enumerated().map { i, name in
+        value.favorites = ["0", "1", "3"]
+        value.rows = ["Sora", "Mio", "Ren", "Haru", "Alex"].enumerated().map { i, name in
             Guild.Member(channel_id: i < 3 ? "1" : nil, avatar_url: nil, username: name,
-                         status: i == 3 ? "idle" : "online", game: i == 0 ? .init(name: "Minecraft") : nil)
+                         status: ["online", "online", "idle", "offline", "offline"][i],
+                         game: i == 0 ? .init(name: "Minecraft") : nil, id: String(i))
         }
         value.members = value.rows
         value.channels = [.init(id: "1", name: "Game_chat_1"), .init(id: "2", name: "Lounge")]
-        value.voice = 3
         return value
     }
     static let second = Peek(name: "Studio", online: 10, demo: true)
@@ -107,15 +128,9 @@ struct Peek {
     static func make(_ guild: Guild, title: String, url: URL) -> Peek {
         let counts = Dictionary(grouping: guild.members.compactMap(\.channel_id), by: { $0 })
         let active = guild.channels.filter { counts[$0.id] != nil }
-        let selected = active.first { $0.id == url.lastPathComponent } ??
-            active.max { (counts[$0.id]?.count ?? 0) < (counts[$1.id]?.count ?? 0) }
-        let count = selected.flatMap { counts[$0.id]?.count } ?? 0
-        let base = url.pathComponents.count == 4 ? url.deletingLastPathComponent() : url
-        let target = selected.map { base.appendingPathComponent($0.id) }
         return Peek(name: title.isEmpty ? guild.name : title, online: guild.presence_count,
-                    voice: count, room: selected?.name,
                     partial: guild.partial ?? (guild.members.count >= 100 || guild.presence_count > guild.members.count),
-                    url: target ?? url, channels: active + guild.channels.filter { counts[$0.id] == nil }, members: guild.members, voiceURL: target)
+                    url: url, channels: active + guild.channels.filter { counts[$0.id] == nil }, members: guild.members)
     }
 
     static func avatar(_ raw: String?) async -> CGImage? {
@@ -153,7 +168,7 @@ struct Peek {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    static func load(_ input: String, label: String, shortcut: Bool, voiceMode: Bool = false, roster: Bool = false, filter: String = "", source: String = "") async -> Peek {
+    static func load(_ input: String, label: String, shortcut: Bool, roster: Bool = false, filter: String = "", source: String = "", favorites: Set<String> = []) async -> Peek {
         if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return Peek(name: "CordPeek", notice: .setup) }
         guard let dest = Destination(input) else { return Peek(name: "Discord", notice: .invalid) }
         let title = label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -177,31 +192,30 @@ struct Peek {
             switch (response as? HTTPURLResponse)?.statusCode {
             case 200:
                 let guild = try JSONDecoder().decode(Guild.self, from: data)
+                async let icon = thumbnail(guild.iconURL(for: dest.server))
                 var item = make(guild, title: title, url: dest.url)
                 item.supportsFavorites = !source.isEmpty && guild.member_favorites == true
                 item.revision = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-CordPeek-Revision")
-                if !voiceMode { item.url = dest.url }
-                var people = voiceMode ? guild.members.filter { $0.channel_id == item.voiceURL?.lastPathComponent && $0.channel_id != nil } : guild.members
-                if !voiceMode && !roster { people.removeAll { $0.status == "offline" || $0.bot == true } }
+                // Discord's public widget uses anonymized IDs. Match only the private roster.
+                item.favorites = item.supportsFavorites ? favorites : []
+                item.members = guild.roster(matching: "", favorites: item.favorites)
+                let summary = item.summaryMembers
                 if roster {
-                    people = guild.roster(matching: filter)
-                    item.rows = people
-                    item.members = filter.isEmpty ? people : guild.roster(matching: "")
+                    item.rows = filter.isEmpty ? item.members : guild.roster(matching: filter, favorites: item.favorites)
                 }
-                await withTaskGroup(of: (Int, CGImage?).self) { group in
-                    for (index, member) in people.prefix((voiceMode || roster) ? 5 : 3).enumerated() {
-                        group.addTask { (index, await avatar(member.avatar_url)) }
-                    }
-                    for await (index, face) in group { item.faces[index] = face }
+                let urls = Set((summary + Array(item.rows.prefix(5))).compactMap(\.avatar_url))
+                var images: [String: CGImage] = [:]
+                await withTaskGroup(of: (String, CGImage?).self) { group in
+                    for url in urls { group.addTask { (url, await avatar(url)) } }
+                    for await (url, image) in group { images[url] = image }
                 }
-                if roster, let roomID = item.voiceURL?.lastPathComponent {
-                    let speakers = guild.members.filter { $0.channel_id == roomID }.prefix(5)
-                    for (i, member) in speakers.enumerated() {
-                        if let raw = member.avatar_url, let index = item.rows.firstIndex(where: { $0.avatar_url == raw }) {
-                            item.voiceFaces[i] = item.faces[index]
-                        }
-                    }
+                for (index, member) in item.rows.prefix(5).enumerated() {
+                    if let url = member.avatar_url { item.faces[index] = images[url] }
                 }
+                for (index, member) in summary.enumerated() {
+                    if let url = member.avatar_url { item.summaryFaces[index] = images[url] }
+                }
+                item.icon = await icon
                 return item
             case 403, 404: notice = source.isEmpty ? .unavailable : .missing
             case 503: notice = .disconnected

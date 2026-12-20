@@ -21,7 +21,17 @@ struct Check {
         """
         let guild = try JSONDecoder().decode(Guild.self, from: Data(json.utf8))
         let item = Peek.make(guild, title: "", url: dest.url)
-        precondition(item.partial && item.voice == 1 && item.room == "VC" && item.url?.lastPathComponent == "1")
+        precondition(item.partial && item.channels.first?.name == "VC" && item.url == dest.url)
+        try checkWidgetSharing()
+        checkRotation()
+        var icons = guild
+        precondition(icons.iconURL(for: id) == nil)
+        icons.icon_url = "https://cdn.discordapp.com/icons/\(id)/a_hash.png?size=128"
+        precondition(icons.iconURL(for: id)?.lastPathComponent == "a_hash.png")
+        precondition(icons.iconURL(for: id + "1") == nil)
+        icons.icon_url = "https://example.org/icons/\(id)/hash.png"
+        precondition(icons.iconURL(for: id) == nil)
+        checkRosterPriority()
         let members = (0..<105).map { i in
             Guild.Member(channel_id: nil, avatar_url: nil, username: "Account \(i)",
                          status: i == 0 ? "online" : "offline", game: nil, id: String(i), bot: i >= 100)
@@ -96,6 +106,8 @@ struct Check {
         precondition(all.profiles.compactMap(\.revision) == Array(selected.dropLast()))
         let demo = ActivityList.sample
         precondition(demo.profiles.count == 4 && demo.profiles.allSatisfy { $0.demo })
+        let mixed = ActivityList(profiles: [demo.profiles[3], demo.profiles[2], demo.profiles[1]])
+        precondition(mixed.onlineFirst.map(\.offset) == [1, 2, 0])
         let changes = demo.changes(after: .now)
         precondition(changes.count == 2 && changes[0] < changes[1])
         precondition(demo.changes(after: changes[0]) == [changes[1]])
@@ -144,5 +156,76 @@ struct Check {
         precondition(DisplayLanguage.en("日本語", "English") == "English")
         let shortcut = await Peek.load(link, label: "test", shortcut: true)
         precondition(shortcut.url == dest.url && shortcut.name == "test" && shortcut.notice == .shortcut)
+    }
+
+    static func checkRosterPriority() {
+        func member(_ id: String, _ status: String, bot: Bool = false) -> Guild.Member {
+            Guild.Member(channel_id: nil, avatar_url: nil, username: id, status: status,
+                         game: nil, id: id, bot: bot)
+        }
+        let guild = Guild(name: "Test", partial: false, presence_count: 3, channels: [],
+                          members: [member("A", "offline"), member("B", "online"),
+                                    member("C", "offline"), member("D", "idle"),
+                                    member("E", "dnd"), member("Bot", "online", bot: true)])
+        let ordered = guild.roster(matching: "", favorites: ["C", "D", "Bot"])
+        precondition(ordered.compactMap(\.id) == ["D", "B", "E", "C", "A", "Bot"])
+        precondition(guild.roster(matching: "c", favorites: ["C"]).first?.id == "C")
+        let banner = Peek(name: guild.name, members: ordered)
+        precondition(banner.summaryMembers.compactMap(\.id) == ["D", "B", "E"])
+        precondition(!ordered.last!.starred(in: ["Bot"]))
+    }
+
+    static func checkWidgetSharing() throws {
+        let ids = (0..<6).map { String(123456789012345670 + $0) }
+        let source = "https://example.org/v1/users"
+        let shared = WidgetSettings(favorites: ids, source: source, first: ids[0], second: ids[1],
+                                    serverSource: "https://example.org/v1/guilds",
+                                    label: "Test", filter: "A", shortcut: false, language: "ja")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        precondition(WidgetStore.read(from: url) == nil)
+        precondition(WidgetStore.save(shared, to: url))
+        precondition(WidgetStore.read(from: url) == shared)
+        let firstPage = shared.activity(large: true, position: 1)
+        precondition(firstPage.source == source && firstPage.target == ids.prefix(4).joined(separator: ","))
+        precondition(shared.activity(large: true, position: 2).target == ids.suffix(2).joined(separator: ","))
+        precondition(shared.activity(large: false, position: 3).target == ids[2])
+        precondition(shared.activity(large: false, position: Int.max).target == ids[0])
+        precondition(shared.server(second: false).source == shared.serverSource)
+        precondition(shared.server(second: true).target == ids[1] && shared.server(second: true).source.isEmpty)
+        precondition(shared.displayLanguage(.system) == .ja && shared.displayLanguage(.en) == .en)
+        let cleared = WidgetSettings(favorites: [], source: source, first: "", second: "", serverSource: "",
+                                     label: "", filter: "", shortcut: false, language: "system")
+        precondition(WidgetStore.save(cleared, to: url))
+        precondition(WidgetStore.read(from: url)?.activity(large: true, position: 1).target == "")
+        try Data("invalid".utf8).write(to: url)
+        precondition(WidgetStore.read(from: url) == nil)
+
+        let adjusted = WidgetStore.group + ".ABCD123456"
+        let plist = ["Entitlements": ["com.apple.security.application-groups": ["group.other", adjusted]]]
+        let xml = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        let profile = Data([0x30, 0x82]) + xml + Data([0xff])
+        precondition(WidgetStore.candidates(profile: profile, bundleID: nil) == [adjusted, WidgetStore.group])
+        precondition(WidgetStore.candidates(profile: nil, bundleID: "dev.app.ABCD123456").first == adjusted)
+        precondition(WidgetStore.candidates(profile: nil, bundleID: nil) == [WidgetStore.group])
+    }
+
+    static func checkRotation() {
+        let now = Date()
+        let ids = ["a", "b", "c", "d"]
+        let active: Set<String> = ["b", "c"]
+        let cycle = FavoriteRotation.cycle(favorites: ids, online: active, at: now, previous: nil)
+        let plan = cycle.upcoming(at: now)
+        precondition(Set(plan.prefix(2)) == active && Set(plan.prefix(4)) == Set(ids))
+        precondition(zip(plan, plan.dropFirst()).allSatisfy { $0.0 != $0.1 })
+        let repeated = FavoriteRotation.cycle(favorites: ids, online: active, at: now.addingTimeInterval(60), previous: cycle)
+        precondition(repeated.upcoming(at: now.addingTimeInterval(60)) == plan)
+        precondition(cycle.upcoming(at: now.addingTimeInterval(300)).first == plan[1])
+        let edited = FavoriteRotation.cycle(favorites: ["c"], online: [], at: now, previous: cycle)
+        precondition(Set(edited.upcoming(at: now)) == ["c"])
+        let empty = FavoriteRotation.cycle(favorites: [], online: [], at: now, previous: edited)
+        precondition(empty.upcoming(at: now).isEmpty)
+        let next = FavoriteRotation.cycle(favorites: ids, online: active, at: now.addingTimeInterval(1200), previous: cycle)
+        precondition(next.ids.first != plan[3])
     }
 }

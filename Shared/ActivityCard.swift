@@ -147,9 +147,10 @@ struct ActivityListCard: View {
                 }
                 if let reload { reload }
             }.padding(.horizontal, 16).frame(height: 41).background(panel)
-            ForEach(list.profiles.indices, id: \.self) { i in
+            let visible = list.onlineFirst
+            ForEach(visible.indices, id: \.self) { i in
                 if i > 0 { Color.white.opacity(0.09).frame(height: 1).padding(.leading, 62) }
-                person(list.profiles[i], index: i)
+                person(visible[i].element, index: visible[i].offset)
                     .padding(.horizontal, 14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }

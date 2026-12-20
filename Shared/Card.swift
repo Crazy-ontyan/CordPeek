@@ -21,6 +21,28 @@ struct Face: View {
     }
 }
 
+struct ServerIcon: View {
+    let server: Peek
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let icon = server.icon {
+                Image(decorative: icon, scale: 1).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Color.indigo
+                    Text(String(server.name.prefix(1)).uppercased())
+                        .font(.cord(size: size * 0.56, weight: .black)).foregroundStyle(.white)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.35, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
 struct Card: View {
     let item: Peek
     var second: Peek = .second
@@ -28,29 +50,17 @@ struct Card: View {
     let l: DisplayLanguage
     var reload: AnyView? = nil
 
-    func logo(_ server: Peek, size: CGFloat = 43) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.35).fill(server.name == "Studio" ? Color.indigo : Color.purple)
-            Text(String(server.name.prefix(1)).uppercased())
-                .font(.cord(size: size * 0.6, weight: .black)).foregroundStyle(.yellow)
-        }.frame(width: size, height: size)
-            .overlay(alignment: .bottomTrailing) {
-                Image(systemName: "speaker.wave.2.fill").font(.system(size: 9))
-                    .padding(4).background(surface, in: Circle()).offset(x: 3, y: 2)
-            }
-    }
-
     func summary(_ server: Peek) -> some View {
         HStack(spacing: 5) {
-            logo(server, size: 39)
+            ServerIcon(server: server, size: 39)
             VStack(spacing: 4) {
                 if let notice = server.notice {
                     Text(server.name).cordFont(.caption, weight: .bold)
                     Text(notice.title(l)).cordFont(.caption2)
                 } else {
                     HStack(spacing: -10) {
-                        ForEach(0..<min(3, max(server.online, 0), server.demo ? 3 : server.members.count), id: \.self) { n in
-                            Face(index: n, image: server.faces[n], size: 25).zIndex(Double(3 - n))
+                        ForEach(0..<min(3, max(server.online, 0), server.demo ? 3 : server.summaryMembers.count), id: \.self) { n in
+                            Face(index: n, image: server.summaryFaces[n], size: 25).zIndex(Double(3 - n))
                         }
                     }
                     Text(l("\(server.online)人オンライン", "\(server.online) online"))
@@ -75,65 +85,62 @@ struct Card: View {
         }.frame(maxHeight: .infinity)
     }
 
-    var voice: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                logo(item)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.name).cordFont(.headline)
-                    Text(item.room.map { "# " + $0 } ?? item.notice?.title(l) ?? l("通話情報なし", "No visible call"))
-                        .cordFont(.caption).foregroundStyle(.white.opacity(0.65))
-                }
-                Spacer(minLength: 1)
-                if let reload { reload }
-                Text(item.room == nil ? l("開く", "Open") : l("通話を開く", "Open Voice"))
-                    .font(.cord(size: 12, weight: .semibold)).padding(.horizontal, 11)
-                    .padding(.vertical, 8).background(iris, in: Capsule())
-            }.padding(.horizontal, 13).frame(maxHeight: .infinity).background(panel)
-            HStack(spacing: 7) {
-                ForEach(0..<min(item.voice, 5), id: \.self) { n in
-                    Face(index: n, image: item.faces[n], size: 32)
-                }
-                if item.voice > 5 { Text("+\(item.voice - 5)") }
-                if item.voice == 0 { Text(item.notice?.title(l) ?? l("表示できる参加者なし", "No visible participants")) }
-                Spacer(minLength: 0)
-                if item.demo { Text(l("見本", "Demo")) }
-                else if item.partial { Text(l("一部のみ", "Partial")) }
-            }.cordFont(.caption).padding(.horizontal, 14).frame(maxHeight: .infinity)
-        }.background(surface)
+    private func status(_ member: Guild.Member) -> String {
+        switch member.status {
+        case "online": return l("オンライン", "Online")
+        case "idle": return l("退席中", "Idle")
+        case "dnd": return l("取り込み中", "Do Not Disturb")
+        default: return l("オフライン", "Offline")
+        }
     }
 
-    var roster: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(item.name).cordFont(.body, weight: .bold)
-                Spacer()
+    private func roster(compact: Bool) -> some View {
+        let limit = compact ? 3 : 5
+        return VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                ServerIcon(server: item, size: compact ? 23 : 29)
+                Text(item.name).font(.cord(size: compact ? 15 : 17, weight: .bold))
+                Spacer(minLength: 0)
                 if item.demo { Text(l("見本", "Demo")).cordFont(.caption2) }
-                if item.notice == nil { Text(l("\(item.online)人オンライン", "\(item.online) online")).foregroundStyle(.mint).cordFont(.caption) }
+                if item.notice == nil {
+                    Text(l("\(item.online)人オンライン", "\(item.online) online"))
+                        .foregroundStyle(.mint).font(.cord(size: compact ? 11 : 12, weight: .semibold))
+                }
                 if let reload { reload }
-            }.padding(14).background(panel)
+            }.padding(.horizontal, 13).frame(height: compact ? 38 : 50).background(panel)
             if item.rows.isEmpty {
-                Text(item.notice?.title(l) ?? l("該当者なし", "No matches")).padding()
-                Spacer()
+                Text(item.notice?.title(l) ?? l("該当者なし", "No matches"))
+                    .cordFont(.subheadline).frame(maxHeight: .infinity)
             }
-            ForEach(item.rows.indices.prefix(5), id: \.self) { index in
+            ForEach(item.rows.indices.prefix(limit), id: \.self) { index in
                 let member = item.rows[index]
-                HStack(spacing: 10) {
-                    Face(index: index, image: item.faces[index], size: 33)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(member.username ?? "—").cordFont(.subheadline, weight: .bold)
-                        if let title = member.game?.name {
-                            Label(title, systemImage: "gamecontroller.fill").cordFont(.caption).foregroundStyle(iris)
+                HStack(spacing: compact ? 8 : 11) {
+                    Face(index: index, image: item.faces[index], size: compact ? 25 : 34)
+                        .overlay(alignment: .bottomTrailing) {
+                            Circle().fill(["idle": Color.yellow, "dnd": .red, "online": .green][member.status ?? ""] ?? .gray)
+                                .frame(width: compact ? 10 : 12, height: compact ? 10 : 12)
+                                .overlay(Circle().stroke(surface, lineWidth: 2))
                         }
+                    Text(member.username ?? "—").font(.cord(size: compact ? 13 : 15, weight: .semibold))
+                        .layoutPriority(1)
+                    if member.starred(in: item.favorites) {
+                        Image(systemName: "star.fill").font(.system(size: compact ? 10 : 12))
+                            .foregroundStyle(.yellow).accessibilityLabel(l("お気に入り", "Favorite"))
                     }
-                    Spacer()
-                    if member.channel_id != nil { Image(systemName: "headphones").font(.caption) }
-                    Circle().fill(["idle": Color.yellow, "dnd": .red, "online": .green][member.status ?? ""] ?? .gray)
-                        .frame(width: 9, height: 9)
-                }.padding(.horizontal, 14).frame(maxHeight: 56)
+                    Spacer(minLength: 1)
+                    if member.channel_id != nil { Image(systemName: "headphones").font(.caption2) }
+                    Text(member.game?.name ?? status(member))
+                        .font(.cord(size: compact ? 11 : 13))
+                        .foregroundStyle(member.game == nil ? Color.white.opacity(0.72) : Color(red: 0.69, green: 0.72, blue: 1))
+                        .truncationMode(.tail)
+                }.padding(.horizontal, 14).frame(maxHeight: compact ? 44 : 56)
+                    .accessibilityElement(children: .combine)
             }
-            Spacer(minLength: 0)
-            if item.partial || item.rows.count > 5 { Text(item.partial ? l("一部のみ", "Partial list") : l("ほか\(item.rows.count - 5)件", "\(item.rows.count - 5) more")).cordFont(.caption2).padding(.horizontal).padding(.bottom, 6) }
+            if item.rows.count < limit && !item.rows.isEmpty { Spacer(minLength: 0) }
+            if !compact && (item.partial || item.rows.count > limit) {
+                Text(item.partial ? l("一部のみ", "Partial list") : l("ほか\(item.rows.count - limit)件", "\(item.rows.count - limit) more"))
+                    .cordFont(.caption2).foregroundStyle(.secondary).padding(.bottom, 5)
+            }
         }.background(surface)
     }
 
@@ -148,7 +155,7 @@ struct Card: View {
             ForEach(0..<2, id: \.self) { n in
                 VStack(spacing: 8) {
                     HStack {
-                        logo(n == 0 ? .sample : .second, size: 30)
+                        ServerIcon(server: n == 0 ? .sample : .second, size: 30)
                         VStack(alignment: .leading) {
                             Text(n == 0 ? "# Game Chat 1" : "# 👋 general").cordFont(.subheadline, weight: .bold)
                             Text(n == 0 ? "Megabox" : "Studio").cordFont(.caption2).opacity(0.65)
@@ -176,8 +183,8 @@ struct Card: View {
             switch layout {
             case .banner: VStack(spacing: 0) { banner; summary(item) }.background(panel)
             case .pair: VStack(spacing: 3) { summary(item); summary(second) }.padding(3).background(panel)
-            case .voice: voice
-            case .roster: roster
+            case .compactRoster: roster(compact: true)
+            case .roster: roster(compact: false)
             case .inbox: inbox
             }
         }.foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.62)
