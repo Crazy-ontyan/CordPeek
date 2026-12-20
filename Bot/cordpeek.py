@@ -13,15 +13,16 @@ from aiohttp import web
 @dataclass(frozen=True)
 class Settings:
     guild: int
-    users: tuple[int, ...]
+    initial_favorites: tuple[int, ...] = ()
 
     @classmethod
-    def parse(cls, guild, users):
+    def parse(cls, guild, users=""):
         ids = list(dict.fromkeys(users.replace(",", " ").split()))
-        if not 1 <= len(ids) <= 4 or any(not re.fullmatch(r"[1-9][0-9]{14,19}", i)
-                                        for i in [guild, *ids]):
-            raise ValueError("Set GUILD_ID and 1–4 comma-separated USER_IDS (numeric Discord IDs).")
-        return cls(int(guild), tuple(map(int, ids)))
+        if not re.fullmatch(r"[1-9][0-9]{14,19}", guild):
+            raise ValueError("Set GUILD_ID to the numeric Discord server ID.")
+        # Older installations supplied a startup list. It is never an access check.
+        initial = [int(i) for i in ids if re.fullmatch(r"[1-9][0-9]{14,19}", i)]
+        return cls(int(guild), tuple(initial[:4]))
 
 
 def presence(member):
@@ -82,7 +83,7 @@ def server(guild):
         room = voice.channel.id if voice and voice.channel else None
         if not member.bot and member.status != discord.Status.offline:
             online += 1
-        # Return names only for the roster. Detailed presence stays limited to favorites.
+        # Rich activity is fetched separately when the owner selects a member.
         game = next((a.name for a in member.activities if a.type == discord.ActivityType.playing
                      and a.name), None) if member.status != discord.Status.offline else None
         members.append({"id": str(member.id), "bot": member.bot,
@@ -92,6 +93,7 @@ def server(guild):
                         "game": {"name": game} if game else None})
     members.sort(key=lambda m: (m["bot"], m["status"] == "offline", m["username"].casefold()))
     return {"name": guild.name, "presence_count": online, "partial": not guild.chunked,
+            "member_favorites": True,
             "channels": [{"id": str(i), "name": name} for i, name in channels.items()],
             "members": members}
 
@@ -122,7 +124,7 @@ class Gateway(discord.Client):
     def changed(self, member):
         if member and member.guild.id == self.settings.guild:
             self.changes["guilds"].notify()
-            if member.id in self.settings.users:
+            if not member.bot:
                 self.changes["users"].notify()
 
     async def on_presence_update(self, before, after):
@@ -179,9 +181,8 @@ def api(client, settings, login):
         if request.path == "/health":
             return reply({"ready": True})
         if request.path == "/v1/config":
-            valid = [str(i) for i in settings.users if (m := guild.get_member(i)) and not m.bot]
-            if len(valid) != len(settings.users):
-                return reply({"error": "check_guild_members"}, 409)
+            valid = [str(i) for i in settings.initial_favorites
+                     if (m := guild.get_member(i)) and not m.bot]
             return reply({"guild_id": str(settings.guild), "user_ids": valid, "name": guild.name})
         if "topic" in request.match_info:
             topic = request.match_info["topic"]
@@ -191,7 +192,7 @@ def api(client, settings, login):
         if request.match_info["kind"] == "guilds":
             if key == str(settings.guild):
                 return reply(server(guild), topic="guilds")
-        elif key in map(str, settings.users):
+        elif re.fullmatch(r"[1-9][0-9]{14,19}", key):
             member = guild.get_member(int(key))
             if member and not member.bot:
                 return reply({"success": True, "data": presence(member)}, topic="users")

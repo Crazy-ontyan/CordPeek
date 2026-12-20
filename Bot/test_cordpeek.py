@@ -69,9 +69,10 @@ class TestBot(AioHTTPTestCase):
         pending = asyncio.create_task(self.get(url))
         await asyncio.sleep(0.02)
         self.assertFalse(pending.done())
-        Gateway.changed(self.gateway, Obj(guild=Obj(id=GUILD), id=OTHER))
+        Gateway.changed(self.gateway, Obj(guild=Obj(id=OTHER), id=USER, bot=False))
+        Gateway.changed(self.gateway, Obj(guild=Obj(id=GUILD), id=OTHER, bot=True))
         self.assertEqual(topic.revision, revision)
-        Gateway.changed(self.gateway, Obj(guild=Obj(id=GUILD), id=USER))
+        Gateway.changed(self.gateway, Obj(guild=Obj(id=GUILD), id=OTHER, bot=False))
         changed = await asyncio.wait_for(pending, 2)
         self.assertNotEqual((await changed.json())["revision"], revision)
         # A change before the next poll should also return immediately.
@@ -119,6 +120,7 @@ class TestBot(AioHTTPTestCase):
     async def test_server(self):
         response = await self.get(f"/v1/guilds/{GUILD}")
         data = await response.json()
+        self.assertTrue(data["member_favorites"])
         self.assertEqual(data["presence_count"], 2)
         self.assertEqual(len(data["members"]), 9)
         self.assertEqual(sum(m["bot"] for m in data["members"]), 1)
@@ -132,16 +134,27 @@ class TestBot(AioHTTPTestCase):
         data = await (await self.get(f"/v1/guilds/{GUILD}")).json()
         self.assertIsNone(data["members"][0]["channel_id"])
 
+    async def test_unlisted_member_and_removal(self):
+        path = f"/v1/users/{OTHER}"
+        self.assertEqual((await self.client.get(path)).status, 403)
+        response = await self.get(path)
+        self.assertEqual(response.status, 200)
+        self.assertEqual((await response.json())["data"]["discord_user"]["id"], str(OTHER))
+        self.members.pop(OTHER)
+        self.assertEqual((await self.get(path)).status, 404)
+
     async def test_fail_closed(self):
-        for path in [f"/v1/users/{OTHER}", f"/v1/guilds/{OTHER}", "/v1/users/foo"]:
+        for path in [f"/v1/users/{OTHER+7}", f"/v1/users/{OTHER+10}", f"/v1/guilds/{OTHER}", "/v1/users/foo"]:
             self.assertEqual((await self.get(path)).status, 404)
         self.members.pop(USER)
-        self.assertEqual((await self.get("/v1/config")).status, 409)
+        self.assertEqual((await (await self.get("/v1/config")).json())["user_ids"], [])
         self.gateway.connected = False
         for path in ["/health", "/v1/config", f"/v1/users/{USER}", f"/v1/guilds/{GUILD}"]:
             self.assertEqual((await self.get(path)).status, 503)
 
     async def test_settings(self):
-        for ids in ["", "invalid", "123", " ".join(str(USER+i) for i in range(5))]:
+        self.assertEqual(Settings.parse(str(GUILD)).initial_favorites, ())
+        self.assertEqual(Settings.parse(str(GUILD), f"{USER},{USER},bad").initial_favorites, (USER,))
+        for bad in ["", "invalid", "123"]:
             with self.assertRaises(ValueError):
-                Settings.parse(str(GUILD), ids)
+                Settings.parse(bad)

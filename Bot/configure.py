@@ -26,9 +26,8 @@ def main():
         raise SystemExit("Use an untagged Tailscale node signed in with your iPhone account.")
     print("Only the Tailscale account that owns this node will have access.")
     guild = input("Discord server ID: ").strip()
-    users = input("Discord user IDs (1-4, comma-separated): ").strip()
     try:
-        settings = Settings.parse(guild, users)
+        settings = Settings.parse(guild)
     except ValueError as error:
         raise SystemExit(str(error)) from None
     token = getpass.getpass("Discord BOT token (hidden): ").strip()
@@ -37,7 +36,6 @@ def main():
     path = Path("/etc/cordpeek.env")
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
         file.write(f"DISCORD_TOKEN={token}\nGUILD_ID={settings.guild}\n")
-        file.write("USER_IDS=" + ",".join(map(str, settings.users)) + "\n")
         file.write(f"TAILSCALE_LOGIN={owner}\n")
     os.replace(file.name, path)
     subprocess.run(["systemctl", "restart", "cordpeek"], check=True)
