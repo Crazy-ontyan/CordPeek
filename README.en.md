@@ -15,9 +15,9 @@ An unofficial iPhone widget for public Discord activity and server information.
 
 **[Download](#download) · [Set up](#setup) · [Privacy](#privacy) · [Build](#build) · [日本語](README.md)**
 
-<img src="docs/cover-en.png" width="100%" alt="Four friends in a large activity widget, small activity and server widgets, and a voice channel with five participants">
+<img src="docs/cover-en.png" width="100%" alt="Four friends in a large activity widget, small activity and server widgets, and the earlier medium voice layout">
 
-<sub>Sample data rendered with the same SwiftUI views used by the widgets.</sub>
+<sub>Earlier SwiftUI preview with sample data. Build 7 replaces the medium voice layout with a three-member list.</sub>
 
 </div>
 
@@ -26,13 +26,13 @@ An unofficial iPhone widget for public Discord activity and server information.
 | Size | Activity | Servers |
 | --- | --- | --- |
 | Small | One person’s game, elapsed time, and Spotify track | One banner or online counts for two servers |
-| Medium | Game details, album art, artist, and playback progress | Voice channel and participants |
+| Medium | Game details, album art, artist, and playback progress | Up to three members with icons, names and game or status |
 | Large | Up to four favorites in one list | Up to five visible members, with a name filter |
 
-- A game and a Spotify track can appear together. Artwork, details, and elapsed time depend on what’s shared.
-- With the bot connected, search all members in Servers, including offline users. Bots appear separately. The large roster widget shows the first five matches.
+- Home shows all current activities. Widgets show up to two per person, prioritizing games, music, then statuses. Artwork, details, and elapsed time depend on what’s shared.
+- With the bot connected, search all members in Servers, including offline users. Bots appear separately. Server icons load through the bot, with initials as a fallback.
 - Favorites also support streaming, watching, listening, competing and custom statuses.
-- Tap a medium server widget to open the channel in Discord. You decide whether to join.
+- Online members (including idle and busy) appear first. Favorites lead each group. Small server widgets show online avatars.
 - The app follows your iPhone’s light or dark appearance. Choose English or Japanese for each widget.
 
 **Inbox is a mockup.** It uses sample messages and cannot read DMs, fetch unread counts, or mark messages as read.
@@ -46,21 +46,21 @@ An unofficial iPhone widget for public Discord activity and server information.
   <a href="docs/screens/settings-en.png"><img src="docs/screens/settings-en.png" width="23%" alt="Settings"></a>
 </p>
 
-Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Build 2. Build 6 shows setup instructions on first launch. Select an image to view it at full size. [View Home in light mode](docs/screens/light-en.png)
+Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Build 2. Build 7 shows setup instructions on first launch. Select an image to view it at full size. [View Home in light mode](docs/screens/light-en.png)
 
 <a id="download"></a>
 
 ## Download and install
 
-CordPeek requires an **iPhone running iOS 17 or later**. The development build is an unsigned IPA that you sign yourself.
+CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.4.0 · Build 6](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50619941217)** · [SHA-256](docs/build-6.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/bcff3d0b5bcfc2e23f7443e9ee119552602af84b)
+**[v0.5.0 · Build 7](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50632741029)** · [SHA-256](docs/build-7.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/a9f39fc2a4d438ff01fee6328b945abfb50bcde9)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 6 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 7 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 6 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 7 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -73,9 +73,16 @@ Follow the [bot setup guide](Bot/README.md#en) to connect Discord and Tailscale.
 1. Enter the bot’s HTTPS address in **Home → Connect Bot**.
 2. Choose **Test Connection → Import and Save** to connect the server. Skip this if the bot is already connected.
 3. Open **Servers → Members** and tap **☆** beside a name to see their activity on **Home**. Tap **★** to remove them. No user ID entry or bot restart is needed.
-4. In **Widgets**, select the layout and tap **Copy Source and IDs**. Long press the Home Screen widget and paste the entire value in the ID field under **Edit Widget**. With five or more favorites, choose a group of up to four for each large widget.
+4. Open CordPeek once after updating. Check for **Linked to the app** in **Widgets**, then add the widget to your Home Screen. Favorites and sources sync automatically.
 
-Favorites are stored on each iPhone. To change the people in an existing widget, copy and paste its settings again.
+### Customize each widget
+
+Long press a widget and choose **Edit Widget**.
+
+- **Small and medium Activity** use Position to select a favorite. Enable **Shuffle favorites** to request a change roughly every five minutes. When the bot supplies status, online members appear first in each cycle. A single favorite stays visible.
+- **Large Activity** uses Position to select a group of four, with online favorites first inside the group.
+- **Servers** defaults to the first server. Enable **Show Second Server** to switch, or **Two Servers** for both on the small widget.
+- To pin settings manually, turn off **Sync with App** and copy the value from **Pin manually** in CordPeek.
 
 ### With public APIs
 
@@ -86,12 +93,11 @@ Turn on [Developer Mode in Discord](https://support.discord.com/hc/en-us/article
 By default, CordPeek uses [Lanyard](https://github.com/Phineas/lanyard). Each person must already share their presence through that service. To use your own endpoint, read the [custom API guide](docs/custom-api.md#english) first.
 
 1. In **Home → +**, enter up to four Discord user IDs, separated by commas or new lines.
-2. Open **Widgets → Activity**, select a size, and tap **Copy ID or Link**.
-3. Add CordPeek to your iPhone Home Screen. Press and hold the widget, select **Edit Widget**, and paste the IDs.
+2. Add Activity to your Home Screen. Linked widgets use your app settings.
 
-#### Servers and voice channels
+#### Servers and members
 
-In **Servers → +**, enter a server ID or channel link. Choose a layout in **Widgets → Servers** and paste the ID into the Home Screen widget as above. For two servers, choose the small widget and enable **Two servers**.
+In **Servers → +**, enter a server ID or channel link and add Servers to the Home Screen. The public API anonymizes member IDs, so favorites cannot be matched.
 
 Counts require Discord’s [public server widget](https://docs.discord.com/developers/resources/guild#guild-widget-object). Enabling it makes information visible outside the server. Use **Shortcut only** if you want to keep the widget disabled on Discord.
 
@@ -100,7 +106,7 @@ Counts require Discord’s [public server widget](https://docs.discord.com/devel
 ## Privacy and refresh behavior
 
 > [!IMPORTANT]
-> The app and each Home Screen widget store settings separately. When using the bot, choose **Copy Source and IDs**. Without an endpoint, user IDs go to Lanyard and server IDs go to Discord.
+> Automatic sync requires a shared App Group. If the app shows **Check sharing**, verify the signing entitlements. Without a manual endpoint, standalone widgets send user IDs to Lanyard and server IDs to Discord.
 
 | Action | Data and destination |
 | --- | --- |

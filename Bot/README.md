@@ -42,7 +42,7 @@ tailscale serve --bg http://127.0.0.1:8787
 1. iPhoneでTailscaleを接続し、TailscaleのDNSを有効にします。CordPeek v0.4.0以降で **ホーム → Botに接続** を開きます。
 2. セットアップに表示された `https://マシン名.ネットワーク名.ts.net` を入力し、**接続を確認 → 読み込んで保存** を選びます。2件目はDiscordの公開APIを使います。
 3. **サーバー → メンバー** で **☆** をタップしてお気に入りに追加します。ホームでゲームやSpotifyを確認できます。**★** をタップすると解除されます。お気に入りは端末に保存されます。
-4. **ウィジェット** タブで種類とサイズを選び **取得先とIDをまとめてコピー** します。ホーム画面で各ウィジェットを長押しし **ウィジェットを編集 → ID欄** にそのまま貼り付けます。対象者や取得先を変更したらコピーし直してください。
+4. v0.5.0以降では、アプリを一度開き **ウィジェット → アプリと自動連携** を確認します。ホーム画面に追加したウィジェットはお気に入りの変更を自動で読み込みます。
 
 ### 取得範囲と確認方法
 
@@ -63,7 +63,7 @@ Use a dedicated Debian 13 guest. For Proxmox, use an unprivileged container with
 2. Run the two shell blocks above as root inside the guest. Install [Tailscale](https://pkgs.tailscale.com/stable/#debian-trixie) before the second block. Use the same untagged account as your iPhone. Enable HTTPS and MagicDNS. Enter the guild ID and bot token at the setup prompts. The token stays in a root-only file on the guest. User IDs are no longer required.
 3. With Tailscale connected and DNS enabled on the iPhone, open **Home → Connect Bot**, paste the displayed HTTPS origin and tap **Test Connection → Import and Save**. The second server uses Discord’s public API.
 4. In **Servers → Members**, tap **☆** to add a favorite, or **★** to remove one. Favorites are local to the iPhone and survive reconnecting to the same bot and guild. Earlier USER_IDS entries are optional initial suggestions.
-5. In **Widgets**, choose a size, tap **Copy Source and IDs** and paste the entire value into each widget’s ID field. Repeat after changing your source or IDs.
+5. In v0.5.0 or later, launch the app once and check **Widgets → Linked to the app**. Linked widgets follow changes to your favorites automatically.
 
 Version 0.3.0 listens for Discord changes in the foreground. After pulling the latest source, rerun the installer in the Bot directory to upgrade the service and keep existing settings.
 

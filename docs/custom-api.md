@@ -6,10 +6,10 @@ CordPeekは標準で[Lanyard](https://github.com/Phineas/lanyard)にユーザー
 
 1. iPhoneから到達できるHTTPSのベースURLを用意します。例は `https://example.org/v1/users` です。
 2. アプリの **設定 → アクティビティ連携 → 取得先** にURLを保存します。お気に入りにIDがあると、保存直後から新しい取得先に送信されます。
-3. ホーム画面の各アクティビティを長押しし、**ウィジェットを編集 → 自分のAPIのURL** に同じURLを入力します。その後にユーザーIDを指定します。登録済みのウィジェットも個別に変更してください。
+3. ウィジェットの **アプリと自動連携** をオンにすると、同じ取得先とお気に入りが反映されます。手動で固定する場合は、取得先のURLを先に入力します。
 
 > [!WARNING]
-> ID欄に貼り付けた取得先が最優先です。どちらにも取得先がない場合はLanyardを使います。アプリとウィジェットは設定を共有しません。ユーザー名・パスワード・クエリ・フラグメントをURLに含めることはできません。Botトークンはサーバーだけで管理してください。
+> 自動連携ではアプリの設定を使います。手動設定でIDと取得先をまとめて貼り付けると、その取得先が優先されます。取得先が空欄の場合はLanyardを使います。ユーザー名・パスワード・クエリ・フラグメントをURLに含めることはできません。Botトークンはサーバーだけで管理してください。
 
 CordPeekはURLの末尾にユーザーIDを付けて `GET` します。認証ヘッダーは送りません。非公開データを扱う場合は、VPNなどで接続元を制限し、インターネット全体から読める状態にしないでください。この設定はアクティビティに適用されます。サーバー情報は別途設定したBotまたはDiscord、画像は各配信元から取得します。
 
@@ -21,9 +21,9 @@ By default CordPeek sends Discord user IDs to [Lanyard](https://github.com/Phine
 
 1. Set up an HTTPS base URL reachable from the iPhone, such as `https://example.org/v1/users`.
 2. In **Settings → Activity Connection → Source**, save the URL. Saved favorites are sent to the new endpoint immediately.
-3. In **Edit Widget → Custom API URL**, set the same URL on each Activity widget before entering any IDs. Update existing widgets separately.
+3. Enable **Sync with App** in Edit Widget to follow the app’s source and favorites. For manual settings, enter the custom API URL before entering IDs.
 
-A source pasted together with the ID takes priority. Without either source, the widget uses Lanyard. Do not put credentials, query strings, fragments, or bot tokens in the URL. Keep bot credentials on your server. Requests have no authorization header, so restrict access to private data at the network layer, for example with a VPN. Server data comes from the bot or Discord. Images load directly from their providers.
+When sync is off, a source pasted together with the ID takes priority. Without either source, the widget uses Lanyard. Do not put credentials, query strings, fragments, or bot tokens in the URL. Keep bot credentials on your server. Requests have no authorization header, so restrict access to private data at the network layer, for example with a VPN. Server data comes from the bot or Discord. Images load directly from their providers.
 
 ## GET /v1/users/{id}
 
