@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from types import SimpleNamespace as Obj
 from copy import copy
@@ -5,7 +6,7 @@ from copy import copy
 import discord
 from aiohttp.test_utils import AioHTTPTestCase
 
-from cordpeek import Settings, api, presence
+from cordpeek import Gateway, Settings, api, presence
 
 GUILD = 123456789012345678
 USER = 234567890123456789
@@ -57,6 +58,25 @@ class TestBot(AioHTTPTestCase):
 
     async def get(self, path):
         return await self.client.get(path, headers={"Tailscale-User-Login": "alice@example.org"})
+
+    async def test_change_notifications(self):
+        response = await self.get(f"/v1/users/{USER}")
+        revision = response.headers["X-CordPeek-Revision"]
+        topic = self.gateway.changes["users"]
+        self.assertEqual(await topic.wait(revision, timeout=0.01), revision)
+        url = f"/v1/changes/users?after={revision}"
+        self.assertEqual((await self.client.get(url)).status, 403)
+        pending = asyncio.create_task(self.get(url))
+        await asyncio.sleep(0.02)
+        self.assertFalse(pending.done())
+        Gateway.changed(self.gateway, Obj(guild=Obj(id=GUILD), id=OTHER))
+        self.assertEqual(topic.revision, revision)
+        Gateway.changed(self.gateway, Obj(guild=Obj(id=GUILD), id=USER))
+        changed = await asyncio.wait_for(pending, 2)
+        self.assertNotEqual((await changed.json())["revision"], revision)
+        # A change before the next poll should also return immediately.
+        late = await asyncio.wait_for(self.get(url), timeout=2)
+        self.assertEqual((await late.json())["revision"], topic.revision)
 
     async def test_access(self):
         self.assertEqual((await self.client.get("/v1/config")).status, 403)

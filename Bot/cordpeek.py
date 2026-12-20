@@ -3,6 +3,7 @@ import asyncio
 import logging
 import os
 import re
+import secrets
 from dataclasses import dataclass
 
 import discord
@@ -95,25 +96,79 @@ def server(guild):
             "members": members}
 
 
+class Changes:
+    """Wake all listeners for a topic without retaining any activity history."""
+    def __init__(self):
+        self.revision = secrets.token_hex(12)
+        self.event = asyncio.Event()
+
+    def notify(self):
+        self.revision = secrets.token_hex(12)
+        self.event.set()
+        self.event = asyncio.Event()
+
+    async def wait(self, revision, timeout=22):
+        if self.revision == revision:
+            try:
+                await asyncio.wait_for(self.event.wait(), timeout)
+            except asyncio.TimeoutError:
+                pass
+        return self.revision
+
+
 class Gateway(discord.Client):
     connected = False
 
+    def changed(self, member):
+        if member and member.guild.id == self.settings.guild:
+            self.changes["guilds"].notify()
+            if member.id in self.settings.users:
+                self.changes["users"].notify()
+
+    async def on_presence_update(self, before, after):
+        self.changed(after)
+
+    async def on_member_update(self, before, after):
+        self.changed(after)
+
+    async def on_member_join(self, member):
+        self.changed(member)
+
+    async def on_member_remove(self, member):
+        self.changed(member)
+
+    async def on_voice_state_update(self, member, before, after):
+        if member and member.guild.id == self.settings.guild:
+            self.changes["guilds"].notify()
+
+    def wake_all(self):
+        for topic in self.changes.values():
+            topic.notify()
+
     async def on_ready(self):
         self.connected = True
+        self.wake_all()
         logging.info("Discord ready")
 
     async def on_resumed(self):
         self.connected = True
+        self.wake_all()
 
     async def on_disconnect(self):
         self.connected = False
+        self.wake_all()
 
 
 def api(client, settings, login):
     app = web.Application()
+    client.settings = settings
+    client.changes = {"users": Changes(), "guilds": Changes()}
 
-    def reply(data, status=200):
-        return web.json_response(data, status=status, headers={"Cache-Control": "no-store"})
+    def reply(data, status=200, topic=None):
+        headers = {"Cache-Control": "no-store"}
+        if topic:
+            headers["X-CordPeek-Revision"] = client.changes[topic].revision
+        return web.json_response(data, status=status, headers=headers)
 
     async def get(request):
         if request.path != "/health" and (not login or request.headers.get("Tailscale-User-Login") != login):
@@ -128,18 +183,23 @@ def api(client, settings, login):
             if len(valid) != len(settings.users):
                 return reply({"error": "check_guild_members"}, 409)
             return reply({"guild_id": str(settings.guild), "user_ids": valid, "name": guild.name})
+        if "topic" in request.match_info:
+            topic = request.match_info["topic"]
+            revision = await client.changes[topic].wait(request.query.get("after"))
+            return reply({"revision": revision})
         key = request.match_info["id"]
         if request.match_info["kind"] == "guilds":
             if key == str(settings.guild):
-                return reply(server(guild))
+                return reply(server(guild), topic="guilds")
         elif key in map(str, settings.users):
             member = guild.get_member(int(key))
             if member and not member.bot:
-                return reply({"success": True, "data": presence(member)})
+                return reply({"success": True, "data": presence(member)}, topic="users")
         return reply({"error": "not_found"}, 404)
 
     app.router.add_get("/health", get)
     app.router.add_get("/v1/config", get)
+    app.router.add_get("/v1/changes/{topic:users|guilds}", get)
     app.router.add_get("/v1/{kind:users|guilds}/{id}", get)
     return app
 
