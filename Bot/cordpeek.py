@@ -94,6 +94,7 @@ def server(guild):
     members.sort(key=lambda m: (m["bot"], m["status"] == "offline", m["username"].casefold()))
     return {"name": guild.name, "presence_count": online, "partial": not guild.chunked,
             "member_favorites": True,
+            "icon_url": str(guild.icon.with_size(128).with_format("png")) if guild.icon else None,
             "channels": [{"id": str(i), "name": name} for i, name in channels.items()],
             "members": members}
 
@@ -129,6 +130,10 @@ class Gateway(discord.Client):
 
     async def on_presence_update(self, before, after):
         self.changed(after)
+
+    async def on_guild_update(self, before, after):
+        if after.id == self.settings.guild:
+            self.changes["guilds"].notify()
 
     async def on_member_update(self, before, after):
         self.changed(after)

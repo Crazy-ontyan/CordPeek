@@ -50,7 +50,7 @@ class TestBot(AioHTTPTestCase):
             member.bot = i == 7
             member.status = discord.Status.idle if i in (0, 7) else discord.Status.offline
             self.members[member.id] = member
-        guild = Obj(name="Guild", chunked=True, me=True, unavailable=False, default_role=True,
+        guild = Obj(name="Guild", icon=None, chunked=True, me=True, unavailable=False, default_role=True,
                     voice_channels=[room(1, True), room(2, False)],
                     members=self.members.values(), get_member=self.members.get)
         self.gateway = Obj(connected=True, get_guild=lambda key: guild if key == GUILD else None)
@@ -133,6 +133,18 @@ class TestBot(AioHTTPTestCase):
         self.member.voice.channel = room(2, False)
         data = await (await self.get(f"/v1/guilds/{GUILD}")).json()
         self.assertIsNone(data["members"][0]["channel_id"])
+
+    async def test_icon(self):
+        path = f"/v1/guilds/{GUILD}"
+        self.assertIsNone((await (await self.get(path)).json())["icon_url"])
+        guild = self.gateway.get_guild(GUILD)
+        guild.id = GUILD
+        guild.icon = discord.Asset._from_guild_icon(None, GUILD, "a_abcdef")
+        revision = self.gateway.changes["guilds"].revision
+        await Gateway.on_guild_update(self.gateway, None, guild)
+        self.assertNotEqual(self.gateway.changes["guilds"].revision, revision)
+        self.assertEqual((await (await self.get(path)).json())["icon_url"],
+                         f"https://cdn.discordapp.com/icons/{GUILD}/a_abcdef.png?size=128")
 
     async def test_unlisted_member_and_removal(self):
         path = f"/v1/users/{OTHER}"
