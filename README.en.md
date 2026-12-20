@@ -15,9 +15,9 @@ An unofficial iPhone widget for public Discord activity and server information.
 
 **[Download](#download) · [Set up](#setup) · [Privacy](#privacy) · [Build](#build) · [日本語](README.md)**
 
-<img src="docs/cover-en.png" width="100%" alt="Four friends in a large activity widget, small activity and server widgets, and the earlier medium voice layout">
+<img src="docs/cover-en.png" width="100%" alt="Four friends in a large activity widget, a game and music, a server without a banner and a three-member server list">
 
-<sub>Earlier SwiftUI preview with sample data. Build 7 replaces the medium voice layout with a three-member list.</sub>
+<sub>SwiftUI previews from Build 12. Long names end in an ellipsis to keep online status visible.</sub>
 
 </div>
 
@@ -48,7 +48,7 @@ An unofficial iPhone widget for public Discord activity and server information.
   <a href="docs/screens/settings-en.png"><img src="docs/screens/settings-en.png" width="23%" alt="Settings"></a>
 </p>
 
-Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Build 2. Build 7 shows setup instructions on first launch. Select an image to view it at full size. [View Home in light mode](docs/screens/light-en.png)
+Captured with Build 12 sample data on the iPhone 17 Pro simulator running iOS 26.2. Select an image to view it at full size. See [Home](docs/screens/light-en.png) and [Servers](docs/screens/servers-light-en.png) in light mode.
 
 <a id="download"></a>
 

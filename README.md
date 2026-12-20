@@ -15,9 +15,9 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
 
 **[IPAの入手](#download) · [ウィジェットの設定](#setup) · [データの扱い](#privacy) · [ビルド](#build) · [English](README.en.md)**
 
-<img src="docs/cover-ja.png" width="100%" alt="大サイズの4人のアクティビティ一覧、小サイズの個人とサーバー、旧版の中サイズ通話表示">
+<img src="docs/cover-ja.png" width="100%" alt="4人のアクティビティ一覧、個人のゲームと音楽、バナー未設定のサーバー、3人のサーバー一覧">
 
-<sub>旧版のSwiftUIプレビューです。Build 7では中サイズの通話表示を3人の一覧に変更しました。</sub>
+<sub>Build 12のSwiftUIプレビューです。長い名前は省略し、オンライン状態を優先して表示します。</sub>
 
 </div>
 
@@ -47,7 +47,7 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
   <a href="docs/screens/settings-ja.png"><img src="docs/screens/settings-ja.png" width="23%" alt="設定"></a>
 </p>
 
-Build 2の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。Build 7では未設定時に接続方法を表示します。画像を選ぶと拡大できます。 [ライトモードを見る](docs/screens/light-ja.png)
+Build 12の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。画像を選ぶと拡大できます。ライトモードの [ホーム](docs/screens/light-ja.png) と [サーバー](docs/screens/servers-light-ja.png) も確認できます。
 
 <a id="download"></a>
 
