@@ -1,0 +1,27 @@
+name: Test CordPeek Bot
+on:
+  push:
+    paths: ['Bot/**', '.github/workflows/bot.yml']
+  pull_request:
+    paths: ['Bot/**', '.github/workflows/bot.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check Linux installer and run offline API tests
+        working-directory: Bot
+        run: |
+          bash -n install.sh
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+          .venv/bin/python -m py_compile configure.py
+          .venv/bin/python -m unittest discover -v

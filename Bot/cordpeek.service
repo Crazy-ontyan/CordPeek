@@ -1,0 +1,24 @@
+[Unit]
+Description=CordPeek Discord Gateway
+After=network-online.target tailscaled.service
+Wants=network-online.target
+ConditionPathExists=/etc/cordpeek.env
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/cordpeek
+EnvironmentFile=/etc/cordpeek.env
+ExecStart=/opt/cordpeek/.venv/bin/python -B /opt/cordpeek/cordpeek.py
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

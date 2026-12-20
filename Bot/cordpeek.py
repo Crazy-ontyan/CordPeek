@@ -91,13 +91,15 @@ class Gateway(discord.Client):
         self.connected = False
 
 
-def api(client, settings):
+def api(client, settings, login):
     app = web.Application()
 
     def reply(data, status=200):
         return web.json_response(data, status=status, headers={"Cache-Control": "no-store"})
 
     async def get(request):
+        if request.path != "/health" and (not login or request.headers.get("Tailscale-User-Login") != login):
+            return reply({"error": "access_denied"}, 403)
         guild = client.get_guild(settings.guild)
         if not client.connected or not guild or guild.unavailable or not guild.me:
             return reply({"error": "gateway_or_guild_unavailable"}, 503)
@@ -129,9 +131,12 @@ async def main():
     if not token:
         raise SystemExit("Missing DISCORD_TOKEN")
     settings = Settings.parse(os.getenv("GUILD_ID", ""), os.getenv("USER_IDS", ""))
+    login = os.environ.get("TAILSCALE_LOGIN", "").strip()
+    if not login:
+        raise SystemExit("Missing TAILSCALE_LOGIN")
     intents = discord.Intents(guilds=True, members=True, presences=True, voice_states=True)
     async with Gateway(intents=intents, max_messages=None) as client:
-        runner = web.AppRunner(api(client, settings), access_log=None)
+        runner = web.AppRunner(api(client, settings, login), access_log=None)
         await runner.setup()
         try:
             await web.TCPSite(runner, "127.0.0.1", 8787).start()

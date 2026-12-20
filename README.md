@@ -44,7 +44,7 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
   <a href="docs/screens/settings-ja.png"><img src="docs/screens/settings-ja.png" width="23%" alt="設定"></a>
 </p>
 
-iPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。画像を選ぶと拡大できます。 [ライトモードを見る](docs/screens/light-ja.png)
+Build 2の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。Build 3では未設定時に接続方法を表示します。画像を選ぶと拡大できます。 [ライトモードを見る](docs/screens/light-ja.png)
 
 <a id="download"></a>
 
@@ -52,21 +52,31 @@ iPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。画像�
 
 **iOS 17以降のiPhone** に対応しています。配布しているIPAは未署名の開発版です。インストール時にご自身のAppleアカウントで署名します。
 
-**[v0.1.0 · Build 2 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50601217915)** · [SHA-256](docs/build-2.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/035b5c8947d00a12ac29eba8a29f865d3665fb3d)
+**[v0.2.0 · Build 3 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50615202212)** · [SHA-256](docs/build-3.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/6b2ef474495b974e21991eb9b9ad403b378994ce)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 2の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 3の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 2はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 3はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 
 ## ウィジェットの設定
 
-まずはIDを空欄にして、サンプル表示を試せます。ユーザーIDやサーバーIDは、Discordの[開発者モード](https://support.discord.com/hc/ja/articles/206346498)をオンにするとコピーできます。
+### 自分のBotを使う
 
-### 友だちのゲームや曲を見る
+[Botの設置手順](Bot/README.md) に沿って、DiscordとTailscaleに接続します。LanyardとDiscordの公開ウィジェットは不要です。
+
+1. **ホーム → Botに接続** でBotのHTTPSアドレスを入力します。
+2. **接続を確認 → 読み込んで保存** で対象者（最大4人）と1件目のサーバーを登録します。
+3. **ウィジェット** で種類とサイズを選び、**取得先とIDをまとめてコピー** します。ホーム画面でウィジェットを長押しして **ウィジェットを編集** を選び、ID欄にそのまま貼り付けます。
+
+### 公開APIを使う
+
+ユーザーIDやサーバーIDは、Discordの[開発者モード](https://support.discord.com/hc/ja/articles/206346498)をオンにするとコピーできます。
+
+#### 友だちのゲームや曲を見る
 
 標準の取得先は [Lanyard](https://github.com/Phineas/lanyard) です。表示できるのは、本人がLanyardで公開している情報に限られます。自分のAPIを使う場合は、[接続手順](docs/custom-api.md)を先に確認してください。
 
@@ -74,7 +84,7 @@ Build 2はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 2. **ウィジェット → アクティビティ** でサイズを選び、**ID・リンクをコピー** をタップします。
 3. iPhoneのホーム画面にCordPeekを追加し、長押しして **ウィジェットを編集** からIDを貼り付けます。
 
-### サーバーの通話状況を見る
+#### サーバーの通話状況を見る
 
 **サーバー → ＋** から、サーバーIDまたはチャンネルリンクを登録します。**ウィジェット → サーバー** で表示を選び、同じようにIDを貼り付けます。小サイズで2件並べる場合は、編集画面で **2件表示** をオンにします。
 
@@ -85,17 +95,17 @@ Build 2はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 ## データの扱いと更新
 
 > [!IMPORTANT]
-> アプリとホーム画面のウィジェットは設定を別々に保存します。独自APIを使う場合は、**IDを入力する前に各ウィジェットの取得先も設定**してください。URLが空欄だとIDはLanyardに送信されます。
+> アプリとホーム画面のウィジェットは設定を別々に保存します。Bot利用時は**取得先とIDをまとめてコピー**してください。取得先を省略すると、ユーザーIDはLanyardに、サーバーIDはDiscordに送信されます。
 
 | 操作 | 送信先とデータ |
 | --- | --- |
 | アクティビティを更新 | Lanyardまたは指定したHTTPS APIにユーザーIDを送信 |
-| サーバー情報を更新 | Discordの公開APIにサーバーIDを送信 |
+| サーバー情報を更新 | Discordの公開APIまたは設定したBotにサーバーIDを送信 |
 | 画像を表示 | Discordの画像配信サービスやSpotifyの画像サーバーから取得 |
 
 登録したID、独自APIのURL、表示設定は端末に保存します。Discordのパスワード、ユーザートークン、Botトークンの入力は不要です。Lanyardで公開した情報は、ユーザーIDを知る第三者も取得できます。
 
-ウィジェットの[更新時刻はiOSが決めます](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)。経過時間が動いていても、曲の変更やゲーム終了の反映が遅れる場合があります。アプリではホームやサーバー画面を下に引いて再取得できます。
+ウィジェットの[更新時刻はiOSが決めます](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)。経過時間が動いていても、曲の変更やゲーム終了の反映が遅れる場合があります。アプリを開いている間はアクティビティを約30秒、サーバーを約60秒ごとに更新します。画面を下に引いて再取得することもできます。
 
 <a id="build"></a>
 

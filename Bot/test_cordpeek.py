@@ -45,12 +45,20 @@ class TestBot(AioHTTPTestCase):
                     voice_channels=[room(1, True), room(2, False)],
                     members=self.members.values(), get_member=self.members.get)
         self.gateway = Obj(connected=True, get_guild=lambda key: guild if key == GUILD else None)
-        return api(self.gateway, Settings.parse(str(GUILD), str(USER)))
+        return api(self.gateway, Settings.parse(str(GUILD), str(USER)), "alice@example.org")
+
+    async def get(self, path):
+        return await self.client.get(path, headers={"Tailscale-User-Login": "alice@example.org"})
+
+    async def test_access(self):
+        self.assertEqual((await self.client.get("/v1/config")).status, 403)
+        response = await self.client.get(f"/v1/users/{USER}", headers={"Tailscale-User-Login": "wrong"})
+        self.assertEqual(response.status, 403)
 
     async def test_config_and_presence(self):
-        cfg = await (await self.client.get("/v1/config")).json()
+        cfg = await (await self.get("/v1/config")).json()
         self.assertEqual(cfg, {"name": "Guild", "guild_id": str(GUILD), "user_ids": [str(USER)]})
-        response = await self.client.get(f"/v1/users/{USER}")
+        response = await self.get(f"/v1/users/{USER}")
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         data = (await response.json())["data"]
         self.assertNotIn("private", str(data))
@@ -63,24 +71,24 @@ class TestBot(AioHTTPTestCase):
         self.assertFalse(presence(self.member)["listening_to_spotify"])
 
     async def test_server(self):
-        response = await self.client.get(f"/v1/guilds/{GUILD}")
+        response = await self.get(f"/v1/guilds/{GUILD}")
         data = await response.json()
         self.assertEqual(data["presence_count"], 2)
         self.assertEqual(len(data["members"]), 1)
         self.assertEqual(data["members"][0]["channel_id"], "1")
         self.assertNotIn("Hidden", str(data))
         self.member.voice.channel = room(2, False)
-        data = await (await self.client.get(f"/v1/guilds/{GUILD}")).json()
+        data = await (await self.get(f"/v1/guilds/{GUILD}")).json()
         self.assertIsNone(data["members"][0]["channel_id"])
 
     async def test_fail_closed(self):
         for path in [f"/v1/users/{OTHER}", f"/v1/guilds/{OTHER}", "/v1/users/foo"]:
-            self.assertEqual((await self.client.get(path)).status, 404)
+            self.assertEqual((await self.get(path)).status, 404)
         self.members.pop(USER)
-        self.assertEqual((await self.client.get("/v1/config")).status, 409)
+        self.assertEqual((await self.get("/v1/config")).status, 409)
         self.gateway.connected = False
         for path in ["/health", "/v1/config", f"/v1/users/{USER}", f"/v1/guilds/{GUILD}"]:
-            self.assertEqual((await self.client.get(path)).status, 503)
+            self.assertEqual((await self.get(path)).status, 503)
 
     async def test_settings(self):
         for ids in ["", "invalid", "123", " ".join(str(USER+i) for i in range(5))]:

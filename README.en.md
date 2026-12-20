@@ -44,7 +44,7 @@ An unofficial iPhone widget for public Discord activity and server information.
   <a href="docs/screens/settings-en.png"><img src="docs/screens/settings-en.png" width="23%" alt="Settings"></a>
 </p>
 
-Captured on the iPhone 17 Pro simulator running iOS 26.2. Select an image to view it at full size. [View Home in light mode](docs/screens/light-en.png)
+Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Build 2. Build 3 shows setup instructions on first launch. Select an image to view it at full size. [View Home in light mode](docs/screens/light-en.png)
 
 <a id="download"></a>
 
@@ -52,21 +52,31 @@ Captured on the iPhone 17 Pro simulator running iOS 26.2. Select an image to vie
 
 CordPeek requires an **iPhone running iOS 17 or later**. The development build is an unsigned IPA that you sign yourself.
 
-**[v0.1.0 · Build 2](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50601217915)** · [SHA-256](docs/build-2.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/035b5c8947d00a12ac29eba8a29f865d3665fb3d)
+**[v0.2.0 · Build 3](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50615202212)** · [SHA-256](docs/build-3.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/6b2ef474495b974e21991eb9b9ad403b378994ce)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 2 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 3 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 2 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 3 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
 ## Set up
 
-Leave the ID fields empty to explore the sample data first. Turn on [Developer Mode in Discord](https://support.discord.com/hc/en-us/articles/206346498) to copy user and server IDs.
+### With your own bot
 
-### Games and Spotify
+Follow the [bot setup guide](Bot/README.md#en) to connect Discord and Tailscale. Neither Lanyard nor the public Discord widget is required.
+
+1. Enter the bot’s HTTPS address in **Home → Connect Bot**.
+2. Choose **Test Connection → Import and Save** to set up to four favorites and your first server.
+3. In **Widgets**, select the layout and tap **Copy Source and IDs**. Long press the Home Screen widget and paste the entire value in the ID field under **Edit Widget**.
+
+### With public APIs
+
+Turn on [Developer Mode in Discord](https://support.discord.com/hc/en-us/articles/206346498) to copy user and server IDs.
+
+#### Games and Spotify
 
 By default, CordPeek uses [Lanyard](https://github.com/Phineas/lanyard). Each person must already share their presence through that service. To use your own endpoint, read the [custom API guide](docs/custom-api.md#english) first.
 
@@ -74,7 +84,7 @@ By default, CordPeek uses [Lanyard](https://github.com/Phineas/lanyard). Each pe
 2. Open **Widgets → Activity**, select a size, and tap **Copy ID or Link**.
 3. Add CordPeek to your iPhone Home Screen. Press and hold the widget, select **Edit Widget**, and paste the IDs.
 
-### Servers and voice channels
+#### Servers and voice channels
 
 In **Servers → +**, enter a server ID or channel link. Choose a layout in **Widgets → Servers** and paste the ID into the Home Screen widget as above. For two servers, choose the small widget and enable **Two servers**.
 
@@ -85,17 +95,17 @@ Counts require Discord’s [public server widget](https://docs.discord.com/devel
 ## Privacy and refresh behavior
 
 > [!IMPORTANT]
-> The app and each Home Screen widget store settings separately. To use a custom API, **set its URL in each widget before entering IDs**. A blank URL sends IDs to Lanyard.
+> The app and each Home Screen widget store settings separately. When using the bot, choose **Copy Source and IDs**. Without an endpoint, user IDs go to Lanyard and server IDs go to Discord.
 
 | Action | Data and destination |
 | --- | --- |
 | Refresh activity | User IDs go to Lanyard or the HTTPS endpoint you configure. |
-| Refresh server data | Server IDs go to Discord’s public API. |
+| Refresh server data | Server IDs go to Discord’s public API or your configured bot. |
 | Display artwork | Images load from Discord’s media services and Spotify’s image servers. |
 
 CordPeek saves configured IDs, your custom endpoint, and display preferences on the device. It doesn’t ask for your Discord password, user token, or bot token. Anyone who knows a user’s ID can query the information that person shares through Lanyard.
 
-[iOS schedules widget refreshes](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date). A moving timer can outlast a game session, and a track change may take time to appear. Pull down on Home or Servers to refresh the app.
+[iOS schedules widget refreshes](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date). A moving timer can outlast a game session, and a track change may take time to appear. The foreground app refreshes activity about every 30 seconds and servers about every minute. Pull down to refresh manually.
 
 <a id="build"></a>
 
