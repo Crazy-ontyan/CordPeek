@@ -78,8 +78,12 @@ struct ActivityCard: View {
                 VStack(alignment: .leading, spacing: compact ? 9 : 10) {
                     if let game = p.game(at: date) { gameRow(game) }
                     if let track = p.song(at: date) { trackRow(track) }
-                    else if p.game(at: date) == nil {
-                        Text(l("公開中のアクティビティなし", "No shared activity")).cordFont(.caption).lineLimit(2)
+                    if p.game(at: date) == nil && p.song(at: date) == nil {
+                        if let other = p.additional(at: date).first {
+                            Label(other.summary, systemImage: other.symbol).font(titleFont).lineLimit(3)
+                        } else {
+                            Text(l("公開中のアクティビティなし", "No shared activity")).cordFont(.caption).lineLimit(2)
+                        }
                     }
                 }.padding(.horizontal, inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
@@ -194,7 +198,9 @@ struct ActivityListCard: View {
                     }
                 }
                 if game == nil && song == nil {
-                    if p == nil {
+                    if let other = p?.additional(at: date).first {
+                        Label(other.summary, systemImage: other.symbol)
+                    } else if p == nil {
                         Text(problem(profile.problem)).foregroundStyle(.secondary)
                     } else {
                         Text(status == "offline" ? l("オフライン", "Offline") :

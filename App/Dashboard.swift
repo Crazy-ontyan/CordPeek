@@ -129,6 +129,7 @@ private struct FriendActivity: View {
         let p = profile.presence
         let game = p?.game(at: date)
         let track = p?.song(at: date)
+        let extra = p?.additional(at: date) ?? []
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Avatar(index: index, photo: profile.image, demo: profile.demo, status: p?.discord_status ?? "", side: 32)
@@ -172,7 +173,12 @@ private struct FriendActivity: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            if game == nil && track == nil {
+            ForEach(extra.indices, id: \.self) { i in
+                let activity = extra[i]
+                Label(activity.summary, systemImage: activity.symbol)
+                    .cordFont(.subheadline).foregroundStyle(Ink.quiet, Ink.accents[0])
+            }
+            if game == nil && track == nil && extra.isEmpty {
                 Text(profile.problem == .unavailable ? l("取得先で未公開", "No public profile") :
                         profile.problem?.title(l) ?? l("公開中のアクティビティなし", "No shared activity"))
                     .cordFont(.subheadline).foregroundStyle(Ink.quiet)
@@ -216,7 +222,7 @@ struct ServerScreen: View {
                         Label(l("ボイスチャンネル", "Voice Channels"), systemImage: "speaker.wave.2.fill").cordFont(.headline)
                         VStack(spacing: 0) {
                             if s.channels.isEmpty { Text(l("表示できる通話はありません", "No visible channels")).padding() }
-                            ForEach(Array(s.channels.prefix(8)), id: \.id) { channel in
+                            ForEach(s.channels, id: \.id) { channel in
                                 let members = s.members.filter { $0.channel_id == channel.id }
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack {
@@ -225,34 +231,20 @@ struct ServerScreen: View {
                                         Spacer()
                                         if !members.isEmpty { Text(l("\(members.count)人", "\(members.count)")).foregroundStyle(Ink.accents[1]) }
                                     }
-                                    ForEach(Array(members.prefix(5).indices), id: \.self) { i in
+                                    ForEach(members.indices, id: \.self) { i in
                                         let m = members[i]
-                                        let j = s.rows.firstIndex(where: { $0.username == m.username && $0.avatar_url == m.avatar_url })
                                         HStack {
-                                            Avatar(index: j ?? i, photo: j.flatMap { s.faces[$0] }, demo: s.demo, status: m.status ?? "", side: 27)
+                                            MemberAvatar(member: m, index: i, demo: s.demo, side: 27)
                                             Text(m.username ?? "—").cordFont(.subheadline)
                                             Spacer()
                                             Image(systemName: "headphones").foregroundStyle(Ink.quiet).accessibilityHidden(true)
                                         }.padding(.leading, 25)
                                     }
                                 }.padding(14)
-                                if channel.id != s.channels.prefix(8).last?.id { Divider().padding(.leading, 14) }
+                                if channel.id != s.channels.last?.id { Divider().padding(.leading, 14) }
                             }
                         }.frame(maxWidth: .infinity).background(Ink.cell, in: RoundedRectangle(cornerRadius: 18))
-                        Text(l("メンバー", "Members")).cordFont(.headline)
-                        VStack(spacing: 12) {
-                            ForEach(s.rows.indices, id: \.self) { i in
-                                let m = s.rows[i]
-                                HStack {
-                                    Avatar(index: i, photo: s.faces[i], demo: s.demo, status: m.status ?? "", side: 34)
-                                    Text(m.username ?? "—").cordFont(.headline)
-                                    Spacer()
-                                    Text(m.game?.name ?? statusText(m.status, l)).cordFont(.footnote).foregroundStyle(Ink.quiet)
-                                }
-                            }
-                            if s.rows.isEmpty { Text(l("該当者なし", "No matches")) }
-                            if s.partial { Text(l("公開情報の一部を表示", "Partial list")).cordFont(.footnote) }
-                        }.padding(14).frame(maxWidth: .infinity).background(Ink.cell, in: RoundedRectangle(cornerRadius: 18))
+                        MemberList(server: s, l: l).id(library.current)
                     }
                 }
                 Button(Editor.servers.title(l), action: edit).frame(maxWidth: .infinity, minHeight: 44)

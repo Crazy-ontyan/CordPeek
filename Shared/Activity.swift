@@ -19,6 +19,23 @@ struct Presence: Decodable {
         var application_id: String? = nil
         var assets: Assets? = nil
 
+        var symbol: String {
+            switch type {
+            case 1: return "video.fill"
+            case 2: return "music.note"
+            case 3: return "play.tv.fill"
+            case 4: return "bubble.left.fill"
+            case 5: return "trophy.fill"
+            default: return "gamecontroller.fill"
+            }
+        }
+
+        var summary: String {
+            if type == 4 { return state ?? name }
+            let parts = [name, details, state].compactMap { $0 }.filter { !$0.isEmpty }
+            return parts.joined(separator: " · ")
+        }
+
         var artworkURL: URL? {
             for key in [assets?.large_image, assets?.small_image].compactMap({ $0 }) {
                 if key.hasPrefix("mp:"), key.count > 3,
@@ -53,12 +70,18 @@ struct Presence: Decodable {
     let activities: [Game]
     let spotify: Track?
     let listening_to_spotify: Bool
+    func additional(at date: Date) -> [Game] {
+        activities.filter {
+            (1...5).contains($0.type) && ($0.timestamps?.finish ?? .distantFuture) > date
+                && !($0.type == 2 && $0.name == "Spotify" && spotify != nil)
+        }.sorted { $0.type != 4 && $1.type == 4 }
+    }
+
     func game(at date: Date) -> Game? {
         activities.first { $0.type == 0 && ($0.timestamps?.finish ?? .distantFuture) > date }
     }
     func song(at date: Date) -> Track? {
-        guard listening_to_spotify, let spotify, let end = spotify.timestamps.finish,
-              end > date else { return nil }
+        guard listening_to_spotify, let spotify, (spotify.timestamps.finish ?? .distantFuture) > date else { return nil }
         return spotify
     }
 }
@@ -168,7 +191,9 @@ struct ActivityList {
         for profile in profiles {
             guard let p = profile.presence else { continue }
             if let end = p.song(at: date)?.timestamps.finish { ends.insert(end) }
-            if let end = p.game(at: date)?.timestamps?.finish { ends.insert(end) }
+            for activity in p.activities {
+                if let end = activity.timestamps?.finish, end > date { ends.insert(end) }
+            }
         }
         return ends.sorted()
     }

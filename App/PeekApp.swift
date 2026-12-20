@@ -137,7 +137,7 @@ struct RootView: View {
             repeat {
                 await library.refreshPeople(favorites, source)
                 if favorites.isEmpty { return }
-                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                do { try await Task.sleep(for: .seconds(source.isEmpty ? 30 : 8)) } catch { return }
             } while !Task.isCancelled && phase == .active
         }
         .task(id: serverRevision) {
@@ -145,7 +145,7 @@ struct RootView: View {
             repeat {
                 await library.refreshServers(first, second, label, filter, shortcut, serverSource)
                 if first.isEmpty || shortcut { return }
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                do { try await Task.sleep(for: .seconds(serverSource.isEmpty ? 60 : 20)) } catch { return }
             } while !Task.isCancelled && phase == .active
         }
         .onChange(of: phase) { _, _ in peopleRevision += 1; serverRevision += 1 }
@@ -240,7 +240,7 @@ struct EditScreen: View {
                         TextField(l("1件目", "First"), text: $first)
                         TextField(l("2件目（任意）", "Second (optional)"), text: $second)
                         TextField(l("1件目の表示名", "First server name"), text: $title)
-                        TextField(l("メンバー名で絞り込み", "Member filter"), text: $filter)
+                        TextField(l("ウィジェットのメンバー絞り込み", "Widget member filter"), text: $filter)
                         Toggle(l("ショートカットのみ", "Shortcut only"), isOn: $shortcut)
                     }
                     if !serverSource.isEmpty {

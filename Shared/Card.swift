@@ -113,7 +113,7 @@ struct Card: View {
                 Text(item.notice?.title(l) ?? l("該当者なし", "No matches")).padding()
                 Spacer()
             }
-            ForEach(item.rows.indices, id: \.self) { index in
+            ForEach(item.rows.indices.prefix(5), id: \.self) { index in
                 let member = item.rows[index]
                 HStack(spacing: 10) {
                     Face(index: index, image: item.faces[index], size: 33)
@@ -130,7 +130,7 @@ struct Card: View {
                 }.padding(.horizontal, 14).frame(maxHeight: 56)
             }
             Spacer(minLength: 0)
-            if item.partial { Text(l("公開情報の一部を表示", "Partial list")).cordFont(.caption2).padding(.horizontal).padding(.bottom, 6) }
+            if item.partial || item.rows.count > 5 { Text(item.partial ? l("一部のみ", "Partial list") : l("ほか\(item.rows.count - 5)件", "\(item.rows.count - 5) more")).cordFont(.caption2).padding(.horizontal).padding(.bottom, 6) }
         }.background(surface)
     }
 

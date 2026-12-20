@@ -24,55 +24,73 @@ class Settings:
 
 
 def presence(member):
-    games = []
+    activities = []
     track = None
     for activity in member.activities:
         if member.status == discord.Status.offline:
             break
+        kind = activity.type.value
+        if kind not in (0, 1, 2, 3, 4, 5):
+            continue
         info = activity.to_dict()
         times = {k: v for k, v in (info.get("timestamps") or {}).items()
                  if k in ("start", "end") and isinstance(v, int) and v > 0}
-        if activity.type == discord.ActivityType.playing and activity.name:
-            game = {"type": 0, "name": activity.name, "timestamps": times}
-            for key in ("details", "state"):
-                if info.get(key):
-                    game[key] = info[key]
-            if info.get("application_id"):
-                game["application_id"] = str(info["application_id"])
-            game["assets"] = {k: str(v) for k, v in (info.get("assets") or {}).items()
-                              if k in ("large_image", "small_image") and v}
-            games.append(game)
-        elif isinstance(activity, discord.Spotify) and times.get("end") and info.get("details"):
+        assets = {k: str(v) for k, v in (info.get("assets") or {}).items()
+                  if k in ("large_image", "small_image") and v}
+        # Discord may deliver a generic listening activity without Spotify session metadata.
+        if kind == 2 and activity.name == "Spotify" and info.get("details"):
+            cover = assets.get("large_image", "")
+            art = ("https://i.scdn.co/image/" + cover[8:]
+                   if re.fullmatch(r"spotify:[A-Za-z0-9]+", cover) else None)
             track = {"song": info["details"], "artist": info.get("state") or "",
-                     "timestamps": times, "album_art_url": activity.album_cover_url or None}
+                     "timestamps": times, "album_art_url": art}
+            continue
+        name = activity.name
+        if kind == 4:
+            name = info.get("state") or name
+            emoji = getattr(activity, "emoji", None)
+            if emoji and not emoji.id:
+                name = (emoji.name + " " + (name or "")).strip()
+        if not name:
+            continue
+        item = {"type": kind, "name": name, "timestamps": times, "assets": assets}
+        for key in ("details", "state"):
+            if info.get(key) and info[key] != name:
+                item[key] = info[key]
+        if info.get("application_id"):
+            item["application_id"] = str(info["application_id"])
+        activities.append(item)
     return {
         "discord_user": {"id": str(member.id), "username": member.name,
                          "global_name": member.display_name,
                          "avatar": member.avatar.key if member.avatar else None},
         "discord_status": str(member.status),
-        "activities": games, "listening_to_spotify": track is not None, "spotify": track,
+        "activities": activities, "listening_to_spotify": track is not None, "spotify": track,
     }
 
 
-def server(guild, users):
-    # Do not name private rooms or disclose participants outside the configured list.
+def server(guild):
+    # Only include rooms visible to both the bot and the everyone role.
     channels = {c.id: c.name for c in guild.voice_channels
                 if c.permissions_for(guild.me).view_channel
                 and c.permissions_for(guild.default_role).view_channel}
     members = []
-    for uid in users:
-        member = guild.get_member(uid)
-        if not member or member.bot:
-            continue
+    online = 0
+    for member in guild.members:
         voice = member.voice
         room = voice.channel.id if voice and voice.channel else None
-        games = presence(member)["activities"]
-        members.append({"username": member.display_name, "status": str(member.status),
-                        "avatar_url": str(member.display_avatar.with_size(128).with_static_format("png")),
+        if not member.bot and member.status != discord.Status.offline:
+            online += 1
+        # Return names only for the roster. Detailed presence stays limited to favorites.
+        game = next((a.name for a in member.activities if a.type == discord.ActivityType.playing
+                     and a.name), None) if member.status != discord.Status.offline else None
+        members.append({"id": str(member.id), "bot": member.bot,
+                        "username": member.display_name, "status": str(member.status),
+                        "avatar_url": str(member.display_avatar.with_size(128).with_format("png")),
                         "channel_id": str(room) if room in channels else None,
-                        "game": {"name": games[0]["name"]} if games else None})
-    online = sum(not m.bot and m.status != discord.Status.offline for m in guild.members)
-    return {"name": guild.name, "presence_count": online, "partial": True,
+                        "game": {"name": game} if game else None})
+    members.sort(key=lambda m: (m["bot"], m["status"] == "offline", m["username"].casefold()))
+    return {"name": guild.name, "presence_count": online, "partial": not guild.chunked,
             "channels": [{"id": str(i), "name": name} for i, name in channels.items()],
             "members": members}
 
@@ -113,7 +131,7 @@ def api(client, settings, login):
         key = request.match_info["id"]
         if request.match_info["kind"] == "guilds":
             if key == str(settings.guild):
-                return reply(server(guild, settings.users))
+                return reply(server(guild))
         elif key in map(str, settings.users):
             member = guild.get_member(int(key))
             if member and not member.bot:

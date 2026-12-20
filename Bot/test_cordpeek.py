@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace as Obj
+from copy import copy
 
 import discord
 from aiohttp.test_utils import AioHTTPTestCase
@@ -17,7 +18,7 @@ class Asset:
     def with_size(self, size):
         return self
 
-    def with_static_format(self, fmt):
+    def with_format(self, fmt):
         return "https://cdn.discordapp.com/avatars/test.png"
 
 
@@ -38,10 +39,17 @@ class TestBot(AioHTTPTestCase):
                 discord.Spotify(session_id="private", details="Test", state="Artist",
                                 timestamps={"start": 1100, "end": 2100},
                                 assets={"large_image": "spotify:abc"}),
-                discord.CustomActivity(name="private")
+                discord.CustomActivity(name="Shared status")
             ])
-        self.members = {USER: self.member, OTHER: Obj(bot=False, status=discord.Status.idle)}
-        guild = Obj(name="Guild", me=True, unavailable=False, default_role=True,
+        self.members = {USER: self.member}
+        for i in range(8):
+            member = copy(self.member)
+            member.id = OTHER+i
+            member.voice = None
+            member.bot = i == 7
+            member.status = discord.Status.idle if i in (0, 7) else discord.Status.offline
+            self.members[member.id] = member
+        guild = Obj(name="Guild", chunked=True, me=True, unavailable=False, default_role=True,
                     voice_channels=[room(1, True), room(2, False)],
                     members=self.members.values(), get_member=self.members.get)
         self.gateway = Obj(connected=True, get_guild=lambda key: guild if key == GUILD else None)
@@ -70,11 +78,34 @@ class TestBot(AioHTTPTestCase):
         self.assertFalse(presence(self.member)["activities"])
         self.assertFalse(presence(self.member)["listening_to_spotify"])
 
+    async def test_rich_presence(self):
+        self.assertEqual(presence(self.member)["activities"][1]["name"], "Shared status")
+        self.member.activities = [
+            discord.Game(name="Game"),
+            discord.Activity(type=2, name="Spotify", details="Track", state="Artist"),
+            discord.Activity(type=3, name="Watching", details="Episode"),
+            discord.Activity(type=1, name="Stream", url="https://private.example"),
+            discord.Activity(type=5, name="Competition"),
+        ]
+        data = presence(self.member)
+        self.assertEqual(data["spotify"]["song"], "Track")
+        self.assertEqual(data["spotify"]["timestamps"], {})
+        self.assertEqual([a["type"] for a in data["activities"]], [0, 3, 1, 5])
+        self.assertNotIn("private", str(data))
+        self.member.activities = []
+        self.assertFalse(presence(self.member)["activities"])
+        self.assertIsNone(presence(self.member)["spotify"])
+
     async def test_server(self):
         response = await self.get(f"/v1/guilds/{GUILD}")
         data = await response.json()
         self.assertEqual(data["presence_count"], 2)
-        self.assertEqual(len(data["members"]), 1)
+        self.assertEqual(len(data["members"]), 9)
+        self.assertEqual(sum(m["bot"] for m in data["members"]), 1)
+        self.assertFalse(data["partial"])
+        self.assertEqual(data["members"][-2]["status"], "offline")
+        self.assertNotIn("Shared status", str(data))
+        self.assertNotIn("Artist", str(data))
         self.assertEqual(data["members"][0]["channel_id"], "1")
         self.assertNotIn("Hidden", str(data))
         self.member.voice.channel = room(2, False)

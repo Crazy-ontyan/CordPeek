@@ -33,12 +33,27 @@ struct Guild: Decodable {
         struct Game: Decodable { let name: String? }
         let channel_id, avatar_url, username, status: String?
         let game: Game?
+        var id: String? = nil
+        var bot: Bool? = nil
+
+        var rank: Int {
+            (bot == true ? 2 : 0) + (status == "offline" ? 1 : 0)
+        }
     }
     let name: String
     let partial: Bool?
     let presence_count: Int
     let channels: [Channel]
     let members: [Member]
+
+    func roster(matching filter: String) -> [Member] {
+        let search = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        return members.filter { search.isEmpty || ($0.username ?? "").localizedCaseInsensitiveContains(search) }
+            .sorted {
+                if $0.rank != $1.rank { return $0.rank < $1.rank }
+                return ($0.username ?? "").localizedCaseInsensitiveCompare($1.username ?? "") == .orderedAscending
+            }
+    }
 }
 
 enum Notice {
@@ -96,7 +111,7 @@ struct Peek {
         let target = selected.map { base.appendingPathComponent($0.id) }
         return Peek(name: title.isEmpty ? guild.name : title, online: guild.presence_count,
                     voice: count, room: selected?.name,
-                    partial: guild.partial == true || guild.members.count >= 100 || guild.presence_count > guild.members.count,
+                    partial: guild.partial ?? (guild.members.count >= 100 || guild.presence_count > guild.members.count),
                     url: target ?? url, channels: active + guild.channels.filter { counts[$0.id] == nil }, members: guild.members, voiceURL: target)
     }
 
@@ -150,12 +165,11 @@ struct Peek {
                 var item = make(guild, title: title, url: dest.url)
                 if !voiceMode { item.url = dest.url }
                 var people = voiceMode ? guild.members.filter { $0.channel_id == item.voiceURL?.lastPathComponent && $0.channel_id != nil } : guild.members
-                if !voiceMode && !roster { people.removeAll { $0.status == "offline" } }
+                if !voiceMode && !roster { people.removeAll { $0.status == "offline" || $0.bot == true } }
                 if roster {
-                    let search = filter.trimmingCharacters(in: .whitespacesAndNewlines)
-                    people = people.filter { search.isEmpty || ($0.username ?? "").localizedCaseInsensitiveContains(search) }
-                        .sorted { ($0.username ?? "").localizedCaseInsensitiveCompare($1.username ?? "") == .orderedAscending }
-                    item.rows = Array(people.prefix(5))
+                    people = guild.roster(matching: filter)
+                    item.rows = people
+                    item.members = filter.isEmpty ? people : guild.roster(matching: "")
                 }
                 await withTaskGroup(of: (Int, CGImage?).self) { group in
                     for (index, member) in people.prefix((voiceMode || roster) ? 5 : 3).enumerated() {

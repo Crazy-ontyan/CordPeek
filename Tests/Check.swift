@@ -22,6 +22,25 @@ struct Check {
         let guild = try JSONDecoder().decode(Guild.self, from: Data(json.utf8))
         let item = Peek.make(guild, title: "", url: dest.url)
         precondition(item.partial && item.voice == 1 && item.room == "VC" && item.url?.lastPathComponent == "1")
+        let members = (0..<105).map { i in
+            Guild.Member(channel_id: nil, avatar_url: nil, username: "Account \(i)",
+                         status: i == 0 ? "online" : "offline", game: nil, id: String(i), bot: i >= 100)
+        }
+        let full = Guild(name: "Guild", partial: false, presence_count: 1, channels: [], members: members)
+        let roster = full.roster(matching: "")
+        precondition(roster.count == 105 && roster.first?.status == "online")
+        precondition(roster.last?.bot == true && roster[99].bot == false)
+        precondition(full.roster(matching: "account 104").count == 1)
+        precondition(!Peek.make(full, title: "", url: dest.url).partial)
+        let extended = """
+        {"discord_user":{"id":"123456789012345678","username":"User"},"discord_status":"online",
+         "activities":[{"type":4,"name":"Shared status"},{"type":3,"name":"Video","details":"Episode"},
+                       {"type":1,"name":"Ended","timestamps":{"end":1000}}],
+         "spotify":{"song":"Track","artist":"Artist","timestamps":{}},"listening_to_spotify":true}
+        """
+        let live = try JSONDecoder().decode(Presence.self, from: Data(extended.utf8))
+        precondition(live.additional(at: .now).map(\.summary) == ["Video · Episode", "Shared status"])
+        precondition(live.song(at: .now)?.song == "Track")
         let profile = Profile.sample.presence!
         precondition(profile.game(at: .now)?.name == "Minecraft")
         precondition(profile.song(at: .now)?.artist == "Aoi")
