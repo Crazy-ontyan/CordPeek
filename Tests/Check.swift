@@ -1,0 +1,80 @@
+import Foundation
+import ImageIO
+
+@main
+struct Check {
+    static func main() async throws {
+        let id = "123456789012345678"
+        precondition(Profile.endpoint("")?.host == "api.lanyard.rest")
+        precondition(Profile.endpoint("http://example.com") == nil)
+        precondition(Profile.endpoint("https://example.com?token=x") == nil)
+        precondition(Profile.endpoint("https://example.com/users")?.appendingPathComponent(id).lastPathComponent == id)
+        let link = "https://discord.com/channels/\(id)/\(id)"
+        let dest = Destination(link + "/" + id + "?test=true")!
+        precondition(dest.url.absoluteString == link && dest.server == id)
+        precondition(Destination(id)?.server == id)
+        precondition(Destination("https://example.org/channels/\(id)/\(id)") == nil)
+        precondition(Destination("https://discord.com/channels/@me/\(id)")?.server == "@me")
+        let json = """
+        {"name":"Test","presence_count":120,"channels":[{"name":"VC","id":"1"}],
+         "members":[{"channel_id":"1"},{},{"channel_id":"2"}]}
+        """
+        let guild = try JSONDecoder().decode(Guild.self, from: Data(json.utf8))
+        let item = Peek.make(guild, title: "", url: dest.url)
+        precondition(item.partial && item.voice == 1 && item.room == "VC" && item.url?.lastPathComponent == "1")
+        let profile = Profile.sample.presence!
+        precondition(profile.game(at: .now)?.name == "Minecraft")
+        precondition(profile.song(at: .now)?.artist == "Aoi")
+        precondition(profile.song(at: Date().addingTimeInterval(181)) == nil)
+        let demo = await ActivityList.load("", large: true)
+        precondition(demo.profiles.count == 4 && demo.profiles.allSatisfy { $0.demo })
+        let changes = demo.changes(after: .now)
+        precondition(changes.count == 2 && changes[0] < changes[1])
+        precondition(demo.changes(after: changes[0]) == [changes[1]])
+        precondition(demo.changes(after: changes[1]).isEmpty)
+        let input = "A, B\nA、C，D E"
+        precondition(ActivityList.ids(input) == ["A", "B", "C", "D", "E"])
+        let group = await ActivityList.load(input, large: true) { id in
+            if id == "A" { try? await Task.sleep(nanoseconds: 10_000_000) }
+            if id == "B" { return Profile(problem: .unavailable) }
+            return Profile(presence: Presence(
+                discord_user: .init(id: id, username: id, global_name: nil, avatar: nil),
+                discord_status: "online", activities: [], spotify: nil, listening_to_spotify: false))
+        }
+        precondition(group.profiles.map { $0.presence?.discord_user.id } == ["A", nil, "C", "D"])
+        precondition(group.profiles[1].problem == .unavailable)
+        let single = await ActivityList.load(input, large: false) { _ in .sample }
+        precondition(single.profiles.count == 1)
+        let activity = """
+        {"type":0,"name":"Demo","application_id":"123456789012345678",
+         "assets":{"large_image":"351371005538729000","small_image":"351371005538729111"}}
+        """
+        var game = try JSONDecoder().decode(Presence.Game.self, from: Data(activity.utf8))
+        precondition(game.artworkURL?.absoluteString == "https://cdn.discordapp.com/app-assets/123456789012345678/351371005538729000.png?size=128")
+        game.assets = .init(large_image: nil, small_image: "42")
+        precondition(game.artworkURL?.lastPathComponent == "42.png")
+        game.assets = .init(large_image: "mp:external/abc/https/example.org/play.jpg", small_image: nil)
+        precondition(game.artworkURL?.absoluteString == "https://media.discordapp.net/external/abc/https/example.org/play.jpg")
+        game.assets = .init(large_image: "https://example.org/file.png", small_image: nil)
+        precondition(game.artworkURL == nil)
+        game.assets = nil
+        precondition(game.artworkURL == nil)
+        let spotify = """
+        {"artist":"Aoi","song":"Night Walk","timestamps":{"start":1000,"end":2000},
+         "album_art_url":"https://i.scdn.co/image/abc123"}
+        """
+        var track = try JSONDecoder().decode(Presence.Track.self, from: Data(spotify.utf8))
+        precondition(track.coverURL?.absoluteString == "https://i.scdn.co/image/abc123")
+        for raw in ["https://i.scdn.co.invalid/image/x", "http://i.scdn.co/image/x", "https://i.scdn.co@other.com/image/x"] {
+            track.album_art_url = raw
+            precondition(track.coverURL == nil)
+        }
+        precondition(Peek.decodeThumbnail(Data("no image".utf8)) == nil)
+        let pixel = Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==")!
+        precondition(Peek.decodeThumbnail(pixel)?.width == 1)
+        precondition(DisplayLanguage.ja("日本語", "English") == "日本語")
+        precondition(DisplayLanguage.en("日本語", "English") == "English")
+        let shortcut = await Peek.load(link, label: "test", shortcut: true)
+        precondition(shortcut.url == dest.url && shortcut.name == "test" && shortcut.notice == .shortcut)
+    }
+}

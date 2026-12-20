@@ -1,0 +1,217 @@
+import SwiftUI
+
+struct ActivityCard: View {
+    let profile: Profile
+    let l: DisplayLanguage
+    let date: Date
+    let fetched: Date
+    var compact = false
+
+    private var inset: CGFloat { compact ? 10 : 14 }
+    private var titleFont: Font { .cord(size: compact ? 12 : 15, weight: .bold) }
+    private var detailFont: Font { .cord(size: compact ? 10 : 12) }
+
+    private func artwork(_ image: CGImage?, album: Bool) -> some View {
+        Artwork(image: image, album: album, side: compact ? 32 : 38, demo: profile.demo)
+    }
+
+    private func timer(_ start: Date) -> some View {
+        Text(start, style: .timer)
+            .font(detailFont.monospacedDigit())
+            .foregroundStyle(.white.opacity(0.85))
+            .multilineTextAlignment(compact ? .leading : .trailing)
+            .frame(width: compact ? 72 : 74, alignment: compact ? .leading : .trailing)
+    }
+
+    private func gameRow(_ game: Presence.Game) -> some View {
+        HStack(spacing: compact ? 7 : 10) {
+            artwork(game.artworkURL == profile.gameURL ? profile.gameImage : nil, album: false)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(game.name).font(titleFont)
+                if compact, let start = game.timestamps?.begin, start <= date {
+                    timer(start)
+                } else if let details = game.details ?? game.state {
+                    Text(details).font(detailFont).opacity(0.72)
+                }
+            }
+            Spacer(minLength: 0)
+            if !compact, let start = game.timestamps?.begin, start <= date {
+                timer(start)
+            }
+        }
+    }
+
+    private func trackRow(_ track: Presence.Track) -> some View {
+        HStack(spacing: compact ? 7 : 10) {
+            artwork(profile.albumImage, album: true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(track.song).font(titleFont)
+                    if !compact {
+                        Text(track.artist).font(detailFont).opacity(0.75)
+                    }
+                }
+                if compact { Text(track.artist).font(detailFont).opacity(0.75) }
+                if let start = track.timestamps.begin, let end = track.timestamps.finish, start < end {
+                    ProgressView(timerInterval: start...end, countsDown: false,
+                                 label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                        .progressViewStyle(.linear).tint(.green).frame(height: 5)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let p = profile.presence {
+                HStack(spacing: compact ? 6 : 8) {
+                    Face(index: 1, image: profile.image, size: compact ? 24 : 28)
+                        .overlay(alignment: .bottomTrailing) {
+                            Circle().fill(["online": Color.green, "idle": .yellow, "dnd": .red][p.discord_status] ?? .gray)
+                                .frame(width: 9, height: 9).overlay(Circle().stroke(panel, lineWidth: 2))
+                        }
+                    Text(p.discord_user.global_name ?? p.discord_user.username).font(titleFont)
+                    Spacer(minLength: 0)
+                    if profile.demo { Text(l("見本", "Demo")).cordFont(.caption2) }
+                    else { Text(fetched, style: .time).cordFont(.caption2).opacity(0.7) }
+                }.padding(.horizontal, inset).padding(.vertical, 7).background(panel)
+                VStack(alignment: .leading, spacing: compact ? 9 : 10) {
+                    if let game = p.game(at: date) { gameRow(game) }
+                    if let track = p.song(at: date) { trackRow(track) }
+                    else if p.game(at: date) == nil {
+                        Text(l("公開中のアクティビティなし", "No shared activity")).cordFont(.caption).lineLimit(2)
+                    }
+                }.padding(.horizontal, inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            } else {
+                Text(l("アクティビティ", "Activity")).cordFont(.body, weight: .bold)
+                Text(profile.problem == .unavailable ? l("取得先で未公開", "No public profile") :
+                        profile.problem == .invalid ? l("ユーザーIDを確認", "Check user ID") :
+                        profile.problem?.title(l) ?? "").cordFont(.caption).lineLimit(2)
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65).background(surface)
+    }
+}
+
+struct Artwork: View {
+    let image: CGImage?
+    let album: Bool
+    let side: CGFloat
+    let demo: Bool
+    var alternate = false
+
+    var body: some View {
+        return ZStack {
+            if let image {
+                Image(decorative: image, scale: 1).resizable().scaledToFit()
+            } else if demo {
+                Image(album ? (alternate ? "DemoBlue" : "DemoCover") : (alternate ? "DemoBall" : "DemoGame")).resizable().scaledToFit()
+            } else {
+                Image(systemName: album ? "music.note" : "gamecontroller.fill")
+                    .foregroundStyle(album ? Color.green : iris)
+            }
+        }
+        .frame(width: side, height: side)
+        .background(panel)
+        .clipShape(RoundedRectangle(cornerRadius: album ? 4 : 8, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+}
+
+struct ActivityListCard: View {
+    let list: ActivityList
+    let l: DisplayLanguage
+    let date: Date
+    let fetched: Date
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(l("アクティビティ", "Activity")).font(.cord(size: 16, weight: .bold))
+                Spacer()
+                if list.profiles.first?.demo == true {
+                    Text(l("見本", "Demo")).cordFont(.caption2)
+                } else {
+                    Text(fetched, style: .time).cordFont(.caption2).opacity(0.8)
+                }
+            }.padding(.horizontal, 16).frame(height: 41).background(panel)
+            ForEach(list.profiles.indices, id: \.self) { i in
+                if i > 0 { Color.white.opacity(0.09).frame(height: 1).padding(.leading, 62) }
+                person(list.profiles[i], index: i)
+                    .padding(.horizontal, 14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+        }
+        .lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white).background(surface)
+    }
+
+    private func problem(_ notice: Notice?) -> String {
+        switch notice {
+        case .invalid: return l("ユーザーIDを確認", "Check user ID")
+        case .unavailable: return l("取得先で未公開", "No public profile")
+        default: return (notice ?? .failed).title(l)
+        }
+    }
+
+    private func person(_ profile: Profile, index: Int) -> some View {
+        let p = profile.presence
+        let game = p?.game(at: date)
+        let song = p?.song(at: date)
+        let status = p?.discord_status ?? ""
+        let side: CGFloat = list.profiles.count > 3 ? 36 : 41
+        return HStack(spacing: 11) {
+            Face(index: index + 1, image: profile.image, size: side)
+                .overlay(alignment: .bottomTrailing) {
+                    Circle().fill(["online": Color.green, "idle": .yellow, "dnd": .red][status] ?? .gray)
+                        .frame(width: 10, height: 10).overlay(Circle().stroke(surface, lineWidth: 2))
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(p?.discord_user.global_name ?? p?.discord_user.username ??
+                     l("ユーザー \(index + 1)", "User \(index + 1)"))
+                    .font(.cord(size: 14, weight: .bold))
+                if let game {
+                    HStack(spacing: 5) {
+                        Image(systemName: "gamecontroller.fill").foregroundStyle(iris).frame(width: 15)
+                        Text(game.name)
+                        if let start = game.timestamps?.begin, start <= date {
+                            Text(start, style: .timer).monospacedDigit().opacity(0.78)
+                                .frame(width: 58, alignment: .leading)
+                        }
+                    }
+                }
+                if let song {
+                    HStack(spacing: 5) {
+                        Image(systemName: "music.note").foregroundStyle(.green).frame(width: 15)
+                        Text(song.song + " · " + song.artist)
+                    }
+                    if game == nil || list.profiles.count < 4 {
+                        if let start = song.timestamps.begin, let end = song.timestamps.finish, start < end {
+                            ProgressView(timerInterval: start...end, countsDown: false,
+                                         label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                                .progressViewStyle(.linear).tint(.green).frame(height: 5).padding(.top, 2)
+                        }
+                    }
+                }
+                if game == nil && song == nil {
+                    if p == nil {
+                        Text(problem(profile.problem)).foregroundStyle(.secondary)
+                    } else {
+                        Text(status == "offline" ? l("オフライン", "Offline") :
+                             l("公開中のアクティビティなし", "No shared activity")).opacity(0.68)
+                    }
+                }
+            }.font(.cord(size: 12)).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 5) {
+                if let game {
+                    Artwork(image: game.artworkURL == profile.gameURL ? profile.gameImage : nil,
+                            album: false, side: song == nil ? side : 30, demo: profile.demo, alternate: index == 2)
+                }
+                if song != nil {
+                    Artwork(image: profile.albumImage, album: true, side: game == nil ? side : 30,
+                            demo: profile.demo, alternate: index == 1)
+                }
+            }
+        }.accessibilityElement(children: .combine)
+    }
+}

@@ -1,0 +1,18 @@
+"System" = "自動";
+"Language" = "言語";
+"Servers" = "サーバー";
+"Server ID or link" = "サーバーID または リンク";
+"Display name" = "表示名";
+"Shortcut only" = "ショートカットのみ";
+"Name filter (large)" = "名前で絞り込み（大）";
+"Two servers (small)" = "2件表示（小）";
+"Second server ID or link" = "2件目のサーバーID または リンク";
+"Online members and voice channels" = "オンラインのメンバーと通話チャンネル";
+"Activity" = "アクティビティ";
+"Discord IDs (large: up to 4, comma-separated)" = "Discord ID（大はカンマ区切りで4人まで）";
+"Public games and Spotify via Lanyard" = "Lanyard で公開中のゲームとSpotify";
+"Inbox demo" = "受信箱の見本";
+"日本語" = "日本語";
+"English" = "English";
+
+"Custom API URL (optional)" = "自分のAPIのURL（任意）";

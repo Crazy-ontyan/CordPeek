@@ -1,0 +1,231 @@
+import SwiftUI
+import UIKit
+import WidgetKit
+
+@main
+struct PeekApp: App {
+    var body: some Scene {
+        WindowGroup {
+            RootView().onOpenURL { url in
+                guard let target = Destination(url.absoluteString) else { return }
+                UIApplication.shared.open(target.url)
+            }
+        }
+    }
+}
+
+enum Ink {
+    static func pair(_ light: Int, _ dark: Int) -> Color {
+        Color(uiColor: UIColor { traits in
+            let value = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(value >> 16) / 255, green: CGFloat((value >> 8) & 255) / 255,
+                           blue: CGFloat(value & 255) / 255, alpha: 1)
+        })
+    }
+    static let canvas = pair(0xf1f2f7, 0x18191e)
+    static let cell = pair(0xffffff, 0x25262e)
+    static let quiet = pair(0x535665, 0xb5b8c7)
+    static let accents = [pair(0x4745bd, 0xadb5ff), pair(0x00694f, 0x69e2b5), pair(0xa31c5b, 0xffa5cb)]
+    static let fills = [pair(0x5554dc, 0x5554dc), pair(0x00694f, 0x00694f), pair(0xa31c5b, 0xa31c5b)]
+}
+
+@MainActor
+final class Library: ObservableObject {
+    @Published var people = ActivityList.sample
+    @Published var servers = [Peek.rosterDemo, .second]
+    @Published var current = 0
+    @Published var loadingPeople = false
+    @Published var loadingServers = false
+    @Published var updated: Date?
+    private var peopleRequest = 0
+    private var serversRequest = 0
+    var server: Peek { servers.indices.contains(current) ? servers[current] : servers[0] }
+
+    func refreshPeople(_ ids: String, _ source: String) async {
+        peopleRequest += 1
+        let request = peopleRequest
+        loadingPeople = true
+        defer { if request == peopleRequest { loadingPeople = false } }
+        let value = await ActivityList.load(ids, large: true) { await Profile.fetch($0, source: source) }
+        guard !Task.isCancelled, request == peopleRequest else { return }
+        people = value
+        updated = Date()
+    }
+
+    func refreshServers(_ first: String, _ second: String, _ title: String, _ filter: String, _ shortcut: Bool) async {
+        serversRequest += 1
+        let request = serversRequest
+        loadingServers = true
+        defer { if request == serversRequest { loadingServers = false } }
+        if first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && second.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            servers = [.rosterDemo, .second]
+        } else {
+            async let a = Peek.load(first, label: title, shortcut: shortcut, roster: true, filter: filter)
+            async let b = Peek.load(second, label: "", shortcut: shortcut, roster: true, filter: filter)
+            let results = await [a, b]
+            guard !Task.isCancelled, request == serversRequest else { return }
+            let configured = results.filter { !$0.demo }
+            servers = configured.isEmpty ? [.rosterDemo, .second] : configured
+        }
+        if !servers.indices.contains(current) { current = 0 }
+    }
+}
+
+enum Editor: String, Identifiable {
+    case friends, servers, source
+    var id: String { rawValue }
+    func title(_ l: DisplayLanguage) -> String {
+        switch self {
+        case .friends: return l("お気に入りを編集", "Edit Favorites")
+        case .servers: return l("サーバーを編集", "Edit Servers")
+        case .source: return l("アクティビティの取得先", "Activity Source")
+        }
+    }
+}
+
+struct RootView: View {
+    @StateObject private var library = Library()
+    @AppStorage("language") private var language = DisplayLanguage.system
+    @AppStorage("accent") private var accent = 0
+    @AppStorage("groupIDs") private var ids = ""
+    @AppStorage("user") private var user = ""
+    @AppStorage("target") private var first = ""
+    @AppStorage("second") private var second = ""
+    @AppStorage("label") private var label = ""
+    @AppStorage("filter") private var filter = ""
+    @AppStorage("shortcut") private var shortcut = false
+    @AppStorage("source") private var source = ""
+    @State private var editor: Editor?
+    @State private var peopleRevision = 0
+    @State private var serverRevision = 0
+    private var favorites: String { ids.isEmpty ? user : ids }
+    private var l: DisplayLanguage { language }
+
+    @State private var selected = CordTab.home
+
+    @ViewBuilder private func screen(_ tab: CordTab) -> some View {
+        NavigationStack {
+            switch tab {
+            case .home:
+                HomeScreen(l: l, edit: { editor = .friends })
+                    .refreshable { await library.refreshPeople(favorites, source) }
+            case .servers:
+                ServerScreen(l: l, edit: { editor = .servers })
+                    .refreshable { await library.refreshServers(first, second, label, filter, shortcut) }
+            case .widgets:
+                Gallery(l: l, ids: favorites, first: first, second: second, source: source,
+                        shortcut: shortcut, label: label, filter: filter, editor: $editor)
+            case .settings:
+                Preferences(language: $language, accent: $accent, source: source, editor: $editor)
+            }
+        }
+    }
+
+    var body: some View {
+        CordNavigation(selection: $selected, language: l) { tab in
+            screen(tab)
+        }
+        .environmentObject(library)
+        .cordFont(.body)
+        .tint(Ink.accents[accent])
+        .task(id: peopleRevision) { await library.refreshPeople(favorites, source) }
+        .task(id: serverRevision) { await library.refreshServers(first, second, label, filter, shortcut) }
+        .sheet(item: $editor) { kind in
+            EditScreen(kind: kind, l: l, ids: favorites, first: first, second: second, title: label,
+                       filter: filter, shortcut: shortcut, source: source) { draft in
+                switch kind {
+                case .friends:
+                    ids = ActivityList.ids(draft.ids).joined(separator: ",")
+                    user = ActivityList.ids(ids).first ?? ""
+                    peopleRevision += 1
+                case .servers:
+                    first = draft.first.trimmingCharacters(in: .whitespacesAndNewlines)
+                    second = draft.second.trimmingCharacters(in: .whitespacesAndNewlines)
+                    label = draft.title
+                    filter = draft.filter
+                    shortcut = draft.shortcut
+                    library.current = 0
+                    serverRevision += 1
+                case .source:
+                    source = draft.source.trimmingCharacters(in: .whitespacesAndNewlines)
+                    peopleRevision += 1
+                }
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
+    }
+}
+
+struct EditScreen: View {
+    let kind: Editor
+    let l: DisplayLanguage
+    @State var ids: String
+    @State var first: String
+    @State var second: String
+    @State var title: String
+    @State var filter: String
+    @State var shortcut: Bool
+    @State var source: String
+    let save: (EditScreen) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var issue: String? {
+        switch kind {
+        case .friends:
+            let entries = ActivityList.ids(ids)
+            if entries.count > ActivityList.limit { return l("4人まで指定できます。", "Choose up to four people.") }
+            if entries.contains(where: { !Profile.validID($0) }) { return l("数字のユーザーIDを確認してください。", "Check the numeric user IDs.") }
+        case .servers:
+            if !second.isEmpty && first.isEmpty { return l("1件目から入力してください。", "Enter the first server first.") }
+            if [first,second].contains(where: { !$0.isEmpty && Destination($0) == nil }) {
+                return l("サーバーIDかチャンネルリンクを入力してください。", "Enter a server ID or channel link.")
+            }
+        case .source:
+            if Profile.endpoint(source) == nil { return l("認証情報を含まないHTTPS URLを指定してください。", "Use an HTTPS URL without credentials.") }
+        }
+        return nil
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                switch kind {
+                case .friends:
+                    Section("Discord ID") {
+                        TextField(l("ユーザーIDを入力", "User IDs"), text: $ids, axis: .vertical)
+                            .keyboardType(.numbersAndPunctuation).lineLimit(2...6)
+                        Text(l("カンマか改行で4人まで。空欄で見本に戻ります。", "Up to four IDs separated by commas or new lines. Clear to see examples."))
+                        Text(l("保存するとIDを次の取得先に送信します。", "Saving sends IDs to the following service."))
+                        Text(source.isEmpty ? "Lanyard" : source).cordFont(.footnote)
+                    }
+                case .servers:
+                    Section(l("サーバーID または リンク", "Server ID or link")) {
+                        TextField(l("1件目", "First"), text: $first)
+                        TextField(l("2件目（任意）", "Second (optional)"), text: $second)
+                        TextField(l("1件目の表示名", "First server name"), text: $title)
+                        TextField(l("メンバー名で絞り込み", "Member filter"), text: $filter)
+                        Toggle(l("ショートカットのみ", "Shortcut only"), isOn: $shortcut)
+                    }
+                    Text(l("人数表示にはサーバーの公開ウィジェットが必要です。空欄で見本に戻ります。", "Counts require the public server widget. Clear both fields to see examples."))
+                case .source:
+                    Section(l("自分のBot用API", "Your Bot API")) {
+                        TextField("https://example.org/v1/users", text: $source).keyboardType(.URL)
+                        Text(l("空欄ならLanyardを使います。自分のAPIは末尾に /ユーザーID を付けてLanyardと同じ形式で取得します。Botトークンは入力しないでください。",
+                               "Leave blank for Lanyard. Your API must return Lanyard-compatible data at /{userID}. Never enter a bot token."))
+                        Text(l("保存すると登録済みのIDをこの取得先に送信します。ウィジェットでは別途URLを設定してください。",
+                               "Saving sends your saved IDs here. Set the URL separately in each widget."))
+                    }
+                }
+                if let issue { Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+            }
+            .autocorrectionDisabled().textInputAutocapitalization(.never)
+            .navigationTitle(kind.title(l)).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(l("キャンセル", "Cancel")) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(l("保存", "Save")) { save(self); dismiss() }.disabled(issue != nil)
+                }
+            }
+        }.cordFont(.body).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+    }
+}

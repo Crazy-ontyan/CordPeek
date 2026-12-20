@@ -1,0 +1,18 @@
+"System" = "System";
+"Language" = "Language";
+"Servers" = "Servers";
+"Server ID or link" = "Server ID or link";
+"Display name" = "Display name";
+"Shortcut only" = "Shortcut only";
+"Name filter (large)" = "Name filter (large)";
+"Two servers (small)" = "Two servers (small)";
+"Second server ID or link" = "Second server ID or link";
+"Online members and voice channels" = "Online members and voice channels";
+"Activity" = "Activity";
+"Discord IDs (large: up to 4, comma-separated)" = "Discord IDs (large: up to 4, comma-separated)";
+"Public games and Spotify via Lanyard" = "Public games and Spotify via Lanyard";
+"Inbox demo" = "Inbox demo";
+"日本語" = "日本語";
+"English" = "English";
+
+"Custom API URL (optional)" = "Custom API URL (optional)";
