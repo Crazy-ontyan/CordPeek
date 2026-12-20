@@ -95,6 +95,7 @@ def server(guild):
     return {"name": guild.name, "presence_count": online, "partial": not guild.chunked,
             "member_favorites": True,
             "icon_url": str(guild.icon.with_size(128).with_format("png")) if guild.icon else None,
+            "banner_url": str(guild.banner.with_size(1024).with_format("png")) if guild.banner else None,
             "channels": [{"id": str(i), "name": name} for i, name in channels.items()],
             "members": members}
 
