@@ -94,7 +94,6 @@ struct Profile {
     }
     static func fetch(_ raw: String, source: String = "") async -> Profile {
         let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !id.isEmpty else { return .sample }
         guard validID(id) else {
             return Profile(problem: .invalid)
         }
@@ -103,7 +102,8 @@ struct Profile {
             let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
             let (data, response) = try await URLSession.shared.data(for: request)
             switch (response as? HTTPURLResponse)?.statusCode {
-            case 404: return Profile(problem: .unavailable)
+            case 404: return Profile(problem: source.isEmpty ? .unavailable : .missing)
+            case 503: return Profile(problem: .disconnected)
             case 429: return Profile(problem: .limited)
             case 200: break
             default: return Profile(problem: .failed)
@@ -152,7 +152,7 @@ struct ActivityList {
     static func load(_ input: String, large: Bool,
                      fetch: @escaping @Sendable (String) async -> Profile = { await Profile.fetch($0) }) async -> ActivityList {
         let users = ids(input).prefix(large ? limit : 1)
-        if users.isEmpty { return large ? .sample : ActivityList(profiles: [.sample]) }
+        if users.isEmpty { return ActivityList(profiles: []) }
         return await withTaskGroup(of: (Int, Profile).self) { group in
             for (index, id) in users.enumerated() {
                 group.addTask { (index, await fetch(id)) }

@@ -9,3 +9,6 @@ Widget/Info.plist
 .env
 .env.*
 xcuserdata/
+__pycache__/
+.venv/
+*.pyc

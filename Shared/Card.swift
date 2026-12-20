@@ -48,7 +48,7 @@ struct Card: View {
                     Text(notice.title(l)).cordFont(.caption2)
                 } else {
                     HStack(spacing: -10) {
-                        ForEach(0..<min(3, max(server.online, 0)), id: \.self) { n in
+                        ForEach(0..<min(3, max(server.online, 0), server.demo ? 3 : server.members.count), id: \.self) { n in
                             Face(index: n, image: server.faces[n], size: 25).zIndex(Double(3 - n))
                         }
                     }
@@ -107,7 +107,7 @@ struct Card: View {
                 Text(item.name).cordFont(.body, weight: .bold)
                 Spacer()
                 if item.demo { Text(l("見本", "Demo")).cordFont(.caption2) }
-                Text(l("\(item.online)人オンライン", "\(item.online) online")).foregroundStyle(.mint).cordFont(.caption)
+                if item.notice == nil { Text(l("\(item.online)人オンライン", "\(item.online) online")).foregroundStyle(.mint).cordFont(.caption) }
             }.padding(14).background(panel)
             if item.rows.isEmpty {
                 Text(item.notice?.title(l) ?? l("該当者なし", "No matches")).padding()

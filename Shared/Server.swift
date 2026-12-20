@@ -35,15 +35,19 @@ struct Guild: Decodable {
         let game: Game?
     }
     let name: String
+    let partial: Bool?
     let presence_count: Int
     let channels: [Channel]
     let members: [Member]
 }
 
 enum Notice {
-    case invalid, shortcut, unavailable, failed, limited
+    case invalid, shortcut, unavailable, failed, limited, missing, disconnected, setup
     func title(_ l: DisplayLanguage) -> String {
         switch self {
+        case .setup: return l("長押しして設定", "Hold to set up")
+        case .missing: return l("Botの対象IDを確認", "Check configured IDs")
+        case .disconnected: return l("Botの接続を確認", "Check bot connection")
         case .invalid: return l("リンクを確認", "Check link")
         case .shortcut: return l("開く", "Open")
         case .unavailable: return l("公開設定を確認", "Check server settings")
@@ -92,7 +96,7 @@ struct Peek {
         let target = selected.map { base.appendingPathComponent($0.id) }
         return Peek(name: title.isEmpty ? guild.name : title, online: guild.presence_count,
                     voice: count, room: selected?.name,
-                    partial: guild.members.count >= 100 || guild.presence_count > guild.members.count,
+                    partial: guild.partial == true || guild.members.count >= 100 || guild.presence_count > guild.members.count,
                     url: target ?? url, channels: active + guild.channels.filter { counts[$0.id] == nil }, members: guild.members, voiceURL: target)
     }
 
@@ -119,15 +123,22 @@ struct Peek {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    static func load(_ input: String, label: String, shortcut: Bool, voiceMode: Bool = false, roster: Bool = false, filter: String = "") async -> Peek {
-        if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return roster ? .rosterDemo : .sample }
+    static func load(_ input: String, label: String, shortcut: Bool, voiceMode: Bool = false, roster: Bool = false, filter: String = "", source: String = "") async -> Peek {
+        if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return Peek(name: "CordPeek", notice: .setup) }
         guard let dest = Destination(input) else { return Peek(name: "Discord", notice: .invalid) }
         let title = label.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallback = title.isEmpty ? "Discord" : title
         if shortcut || dest.server == "@me" {
             return Peek(name: fallback, notice: .shortcut, url: dest.url)
         }
-        let endpoint = URL(string: "https://discord.com/api/v10/guilds/\(dest.server)/widget.json")!
+        let endpoint: URL
+        if source.isEmpty {
+            endpoint = URL(string: "https://discord.com/api/v10/guilds/\(dest.server)/widget.json")!
+        } else {
+            guard let base = Profile.endpoint(source), !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { return Peek(name: fallback, notice: .invalid) }
+            endpoint = base.appendingPathComponent(dest.server)
+        }
         var request = URLRequest(url: endpoint, timeoutInterval: 8)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         do {
@@ -138,7 +149,8 @@ struct Peek {
                 let guild = try JSONDecoder().decode(Guild.self, from: data)
                 var item = make(guild, title: title, url: dest.url)
                 if !voiceMode { item.url = dest.url }
-                var people = voiceMode ? guild.members.filter { $0.channel_id == item.url?.lastPathComponent } : guild.members
+                var people = voiceMode ? guild.members.filter { $0.channel_id == item.voiceURL?.lastPathComponent && $0.channel_id != nil } : guild.members
+                if !voiceMode && !roster { people.removeAll { $0.status == "offline" } }
                 if roster {
                     let search = filter.trimmingCharacters(in: .whitespacesAndNewlines)
                     people = people.filter { search.isEmpty || ($0.username ?? "").localizedCaseInsensitiveContains(search) }
@@ -160,7 +172,8 @@ struct Peek {
                     }
                 }
                 return item
-            case 403, 404: notice = .unavailable
+            case 403, 404: notice = source.isEmpty ? .unavailable : .missing
+            case 503: notice = .disconnected
             case 429: notice = .limited
             default: notice = .failed
             }

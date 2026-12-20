@@ -52,40 +52,61 @@ struct PageTitle: View {
     }
 }
 
+private struct ConnectCard: View {
+    let l: DisplayLanguage
+    let connect: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(l("Discordと連携", "Connect Discord"), systemImage: "person.2.wave.2.fill").cordFont(.headline)
+            Text(l("BotのURLからお気に入りとサーバーを読み込めます。公開データを使う場合は右上の＋からIDを追加してください。",
+                   "Import favorites and a server from your bot URL, or use + to add IDs for public data."))
+                .cordFont(.subheadline).foregroundStyle(Ink.quiet)
+            Button(action: connect) {
+                Label(l("Botに接続", "Connect Bot"), systemImage: "link").frame(maxWidth: .infinity, minHeight: 36)
+            }.buttonStyle(.borderedProminent).tint(Ink.fills[0])
+        }.padding(16).background(Ink.cell, in: RoundedRectangle(cornerRadius: 19))
+    }
+}
+
 struct HomeScreen: View {
     @EnvironmentObject private var library: Library
     let l: DisplayLanguage
     let edit: () -> Void
+    let connect: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PageTitle(title: "CordPeek", icon: true, busy: library.loadingPeople, editName: Editor.friends.title(l), edit: edit)
-                HStack {
-                    Text(l("お気に入り", "Favorites")).cordFont(.title3, weight: .bold)
-                    Spacer()
-                    if library.people.profiles.first?.demo == true { Text(l("見本", "Demo")).cordFont(.footnote).foregroundStyle(Ink.quiet) }
-                    else if let updated = library.updated { Text(updated, style: .time).cordFont(.footnote).foregroundStyle(Ink.quiet) }
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        ForEach(library.people.profiles.indices, id: \.self) { i in
-                            let profile = library.people.profiles[i]
-                            let p = profile.presence
-                            VStack(spacing: 6) {
-                                Avatar(index: i, photo: profile.image, demo: profile.demo, status: p?.discord_status ?? "", side: 54)
-                                Text(p?.discord_user.global_name ?? p?.discord_user.username ?? "#\(i + 1)")
-                                    .cordFont(.footnote, weight: .medium).lineLimit(1)
-                            }.frame(width: 72).accessibilityElement(children: .combine)
-                                .accessibilityValue(statusText(p?.discord_status, l))
+                if library.people.profiles.isEmpty {
+                    if !library.loadingPeople { ConnectCard(l: l, connect: connect) }
+                } else {
+                    HStack {
+                        Text(l("お気に入り", "Favorites")).cordFont(.title3, weight: .bold)
+                        Spacer()
+                        if library.people.profiles.first?.demo == true { Text(l("見本", "Demo")).cordFont(.footnote).foregroundStyle(Ink.quiet) }
+                        else if let updated = library.updated { Text(updated, style: .time).cordFont(.footnote).foregroundStyle(Ink.quiet) }
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(library.people.profiles.indices, id: \.self) { i in
+                                let profile = library.people.profiles[i]
+                                let p = profile.presence
+                                VStack(spacing: 6) {
+                                    Avatar(index: i, photo: profile.image, demo: profile.demo, status: p?.discord_status ?? "", side: 54)
+                                    Text(p?.discord_user.global_name ?? p?.discord_user.username ?? "#\(i + 1)")
+                                        .cordFont(.footnote, weight: .medium).lineLimit(1)
+                                }.frame(width: 72).accessibilityElement(children: .combine)
+                                    .accessibilityValue(statusText(p?.discord_status, l))
+                            }
                         }
                     }
-                }
-                Text(l("アクティビティ", "Activity")).cordFont(.title3, weight: .bold)
-                TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                    VStack(spacing: 12) {
-                        ForEach(library.people.profiles.indices, id: \.self) { index in
-                            FriendActivity(profile: library.people.profiles[index], index: index, date: timeline.date, l: l)
+                    Text(l("アクティビティ", "Activity")).cordFont(.title3, weight: .bold)
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        VStack(spacing: 12) {
+                            ForEach(library.people.profiles.indices, id: \.self) { index in
+                                FriendActivity(profile: library.people.profiles[index], index: index, date: timeline.date, l: l)
+                            }
                         }
                     }
                 }
@@ -164,70 +185,75 @@ struct ServerScreen: View {
     @EnvironmentObject private var library: Library
     let l: DisplayLanguage
     let edit: () -> Void
+    let connect: () -> Void
     private var s: Peek { library.server }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PageTitle(title: l("サーバー", "Servers"), busy: library.loadingServers, editName: Editor.servers.title(l), edit: edit)
-                if library.servers.count > 1 {
-                    Picker(l("サーバー", "Servers"), selection: $library.current) {
-                        ForEach(library.servers.indices, id: \.self) { i in Text(library.servers[i].name).tag(i) }
-                    }.pickerStyle(.segmented)
-                }
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: 102).overlay(Image("NightRidge").resizable().scaledToFill()).clipped().accessibilityHidden(true)
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(s.name).cordFont(.title2, weight: .bold)
-                            Text(s.notice?.title(l) ?? l("\(s.online)人オンライン", "\(s.online) online"))
-                                .cordFont(.subheadline).foregroundStyle(Ink.quiet)
-                        }
-                        Spacer()
-                        if s.demo { Text(l("見本", "Demo")).cordFont(.footnote).foregroundStyle(Ink.quiet) }
-                        if let url = s.url { Link(destination: url) { Label("Discord", systemImage: "arrow.up.right") }.frame(minHeight: 44) }
-                    }.padding(15)
-                }.background(Ink.cell).clipShape(RoundedRectangle(cornerRadius: 19))
-                if s.notice == nil {
-                    Label(l("ボイスチャンネル", "Voice Channels"), systemImage: "speaker.wave.2.fill").cordFont(.headline)
+                if library.servers.isEmpty {
+                    if !library.loadingServers { ConnectCard(l: l, connect: connect) }
+                } else {
+                    if library.servers.count > 1 {
+                        Picker(l("サーバー", "Servers"), selection: $library.current) {
+                            ForEach(library.servers.indices, id: \.self) { i in Text(library.servers[i].name).tag(i) }
+                        }.pickerStyle(.segmented)
+                    }
                     VStack(spacing: 0) {
-                        if s.channels.isEmpty { Text(l("表示できる通話はありません", "No visible channels")).padding() }
-                        ForEach(Array(s.channels.prefix(8)), id: \.id) { channel in
-                            let members = s.members.filter { $0.channel_id == channel.id }
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Image(systemName: "speaker.wave.2.fill").foregroundStyle(Ink.quiet)
-                                    Text(channel.name).cordFont(.headline)
-                                    Spacer()
-                                    if !members.isEmpty { Text(l("\(members.count)人", "\(members.count)")).foregroundStyle(Ink.accents[1]) }
-                                }
-                                ForEach(Array(members.prefix(5).indices), id: \.self) { i in
-                                    let m = members[i]
-                                    let j = s.rows.firstIndex(where: { $0.username == m.username && $0.avatar_url == m.avatar_url })
-                                    HStack {
-                                        Avatar(index: j ?? i, photo: j.flatMap { s.faces[$0] }, demo: s.demo, status: m.status ?? "", side: 27)
-                                        Text(m.username ?? "—").cordFont(.subheadline)
-                                        Spacer()
-                                        Image(systemName: "headphones").foregroundStyle(Ink.quiet).accessibilityHidden(true)
-                                    }.padding(.leading, 25)
-                                }
-                            }.padding(14)
-                            if channel.id != s.channels.prefix(8).last?.id { Divider().padding(.leading, 14) }
-                        }
-                    }.frame(maxWidth: .infinity).background(Ink.cell, in: RoundedRectangle(cornerRadius: 18))
-                    Text(l("メンバー", "Members")).cordFont(.headline)
-                    VStack(spacing: 12) {
-                        ForEach(s.rows.indices, id: \.self) { i in
-                            let m = s.rows[i]
-                            HStack {
-                                Avatar(index: i, photo: s.faces[i], demo: s.demo, status: m.status ?? "", side: 34)
-                                Text(m.username ?? "—").cordFont(.headline)
-                                Spacer()
-                                Text(m.game?.name ?? statusText(m.status, l)).cordFont(.footnote).foregroundStyle(Ink.quiet)
+                        Color.clear.frame(height: 102).overlay(Image("NightRidge").resizable().scaledToFill()).clipped().accessibilityHidden(true)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(s.name).cordFont(.title2, weight: .bold)
+                                Text(s.notice?.title(l) ?? l("\(s.online)人オンライン", "\(s.online) online"))
+                                    .cordFont(.subheadline).foregroundStyle(Ink.quiet)
                             }
-                        }
-                        if s.rows.isEmpty { Text(l("該当者なし", "No matches")) }
-                        if s.partial { Text(l("公開情報の一部を表示", "Partial list")).cordFont(.footnote) }
-                    }.padding(14).frame(maxWidth: .infinity).background(Ink.cell, in: RoundedRectangle(cornerRadius: 18))
+                            Spacer()
+                            if s.demo { Text(l("見本", "Demo")).cordFont(.footnote).foregroundStyle(Ink.quiet) }
+                            if let url = s.url { Link(destination: url) { Label("Discord", systemImage: "arrow.up.right") }.frame(minHeight: 44) }
+                        }.padding(15)
+                    }.background(Ink.cell).clipShape(RoundedRectangle(cornerRadius: 19))
+                    if s.notice == nil {
+                        Label(l("ボイスチャンネル", "Voice Channels"), systemImage: "speaker.wave.2.fill").cordFont(.headline)
+                        VStack(spacing: 0) {
+                            if s.channels.isEmpty { Text(l("表示できる通話はありません", "No visible channels")).padding() }
+                            ForEach(Array(s.channels.prefix(8)), id: \.id) { channel in
+                                let members = s.members.filter { $0.channel_id == channel.id }
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack {
+                                        Image(systemName: "speaker.wave.2.fill").foregroundStyle(Ink.quiet)
+                                        Text(channel.name).cordFont(.headline)
+                                        Spacer()
+                                        if !members.isEmpty { Text(l("\(members.count)人", "\(members.count)")).foregroundStyle(Ink.accents[1]) }
+                                    }
+                                    ForEach(Array(members.prefix(5).indices), id: \.self) { i in
+                                        let m = members[i]
+                                        let j = s.rows.firstIndex(where: { $0.username == m.username && $0.avatar_url == m.avatar_url })
+                                        HStack {
+                                            Avatar(index: j ?? i, photo: j.flatMap { s.faces[$0] }, demo: s.demo, status: m.status ?? "", side: 27)
+                                            Text(m.username ?? "—").cordFont(.subheadline)
+                                            Spacer()
+                                            Image(systemName: "headphones").foregroundStyle(Ink.quiet).accessibilityHidden(true)
+                                        }.padding(.leading, 25)
+                                    }
+                                }.padding(14)
+                                if channel.id != s.channels.prefix(8).last?.id { Divider().padding(.leading, 14) }
+                            }
+                        }.frame(maxWidth: .infinity).background(Ink.cell, in: RoundedRectangle(cornerRadius: 18))
+                        Text(l("メンバー", "Members")).cordFont(.headline)
+                        VStack(spacing: 12) {
+                            ForEach(s.rows.indices, id: \.self) { i in
+                                let m = s.rows[i]
+                                HStack {
+                                    Avatar(index: i, photo: s.faces[i], demo: s.demo, status: m.status ?? "", side: 34)
+                                    Text(m.username ?? "—").cordFont(.headline)
+                                    Spacer()
+                                    Text(m.game?.name ?? statusText(m.status, l)).cordFont(.footnote).foregroundStyle(Ink.quiet)
+                                }
+                            }
+                            if s.rows.isEmpty { Text(l("該当者なし", "No matches")) }
+                            if s.partial { Text(l("公開情報の一部を表示", "Partial list")).cordFont(.footnote) }
+                        }.padding(14).frame(maxWidth: .infinity).background(Ink.cell, in: RoundedRectangle(cornerRadius: 18))
+                    }
                 }
                 Button(Editor.servers.title(l), action: edit).frame(maxWidth: .infinity, minHeight: 44)
             }.padding(18)

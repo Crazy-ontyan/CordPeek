@@ -28,12 +28,17 @@ struct Provider: AppIntentTimelineProvider {
     }
     func snapshot(for configuration: Options, in context: Context) async -> Entry {
         let layout: PeekLayout = context.family == .systemLarge ? .roster : context.family == .systemMedium ? .voice : configuration.pair ? .pair : .banner
-        let first = await Peek.load(configuration.target ?? "", label: configuration.label ?? "",
-                                    shortcut: configuration.shortcut, voiceMode: layout == .voice, roster: layout == .roster, filter: configuration.filter ?? "")
-        var second = Peek.second
+        let input = WidgetInput(configuration.target ?? "")
+        if context.isPreview && input.target.isEmpty {
+            return Entry(date: .now, item: .rosterDemo, second: .second, layout: layout, language: configuration.language)
+        }
+        let first = await Peek.load(input.target, label: configuration.label ?? "",
+                                    shortcut: configuration.shortcut, voiceMode: layout == .voice, roster: layout == .roster, filter: configuration.filter ?? "", source: input.source)
+        var second = Peek(name: "CordPeek", notice: .setup)
         if layout == .pair {
             if let raw = configuration.another, !raw.isEmpty {
-                second = await Peek.load(raw, label: "", shortcut: configuration.shortcut)
+                let other = WidgetInput(raw)
+                second = await Peek.load(other.target, label: "", shortcut: configuration.shortcut, source: other.source)
             } else if !first.demo { second = Peek(name: "Discord", notice: .invalid) }
         }
         return Entry(date: .now, item: first, second: second, layout: layout, language: configuration.language)
@@ -77,9 +82,10 @@ struct ActivityProvider: AppIntentTimelineProvider {
         ActivityEntry(date: .now, fetched: .now, list: context.family == .systemLarge ? .sample : ActivityList(profiles: [.sample]), language: .system)
     }
     func snapshot(for configuration: Personal, in context: Context) async -> ActivityEntry {
-        let source = configuration.source ?? ""
-        let list = await ActivityList.load(configuration.user ?? "", large: context.family == .systemLarge) {
-            await Profile.fetch($0, source: source)
+        let input = WidgetInput(configuration.user ?? "", fallback: configuration.source ?? "")
+        if context.isPreview && input.target.isEmpty { return placeholder(in: context) }
+        let list = await ActivityList.load(input.target, large: context.family == .systemLarge) {
+            await Profile.fetch($0, source: input.source)
         }
         return ActivityEntry(date: .now, fetched: .now, list: list, language: configuration.language)
     }
@@ -97,7 +103,13 @@ struct ActivityContent: View {
     let entry: ActivityEntry
     var body: some View {
         Group {
-            if family == .systemLarge {
+            if entry.list.profiles.isEmpty {
+                VStack(spacing: 8) {
+                    Label("CordPeek", systemImage: "person.2.fill").cordFont(.headline)
+                    Text(entry.language("長押しして「ウィジェットを編集」からIDを設定", "Hold to edit this widget and enter IDs"))
+                        .cordFont(.caption).multilineTextAlignment(.center)
+                }.foregroundStyle(.white).padding()
+            } else if family == .systemLarge {
                 ActivityListCard(list: entry.list, l: entry.language, date: entry.date, fetched: entry.fetched)
             } else if let first = entry.list.profiles.first {
                 ActivityCard(profile: first, l: entry.language, date: entry.date,
@@ -113,7 +125,7 @@ struct ActivityWidget: Widget {
             ActivityContent(entry: $0)
         }
         .configurationDisplayName("Activity")
-        .description("Public games and Spotify via Lanyard")
+        .description("Games and Spotify via CordPeek Bot or Lanyard")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }

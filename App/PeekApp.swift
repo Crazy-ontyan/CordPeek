@@ -31,42 +31,43 @@ enum Ink {
 
 @MainActor
 final class Library: ObservableObject {
-    @Published var people = ActivityList.sample
-    @Published var servers = [Peek.rosterDemo, .second]
+    @Published var people = ActivityList(profiles: [])
+    @Published var servers: [Peek] = []
     @Published var current = 0
     @Published var loadingPeople = false
     @Published var loadingServers = false
     @Published var updated: Date?
     private var peopleRequest = 0
     private var serversRequest = 0
-    var server: Peek { servers.indices.contains(current) ? servers[current] : servers[0] }
+    var server: Peek { servers.indices.contains(current) ? servers[current] : Peek(name: "Discord", notice: .setup) }
 
     func refreshPeople(_ ids: String, _ source: String) async {
         peopleRequest += 1
         let request = peopleRequest
         loadingPeople = true
         defer { if request == peopleRequest { loadingPeople = false } }
+        #if targetEnvironment(simulator)
+        if UserDefaults.standard.object(forKey: "previewTab") != nil { people = .sample; return }
+        #endif
         let value = await ActivityList.load(ids, large: true) { await Profile.fetch($0, source: source) }
         guard !Task.isCancelled, request == peopleRequest else { return }
         people = value
-        updated = Date()
+        updated = value.profiles.isEmpty ? nil : Date()
     }
 
-    func refreshServers(_ first: String, _ second: String, _ title: String, _ filter: String, _ shortcut: Bool) async {
+    func refreshServers(_ first: String, _ second: String, _ title: String, _ filter: String, _ shortcut: Bool, _ serverSource: String) async {
         serversRequest += 1
         let request = serversRequest
         loadingServers = true
         defer { if request == serversRequest { loadingServers = false } }
-        if first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && second.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            servers = [.rosterDemo, .second]
-        } else {
-            async let a = Peek.load(first, label: title, shortcut: shortcut, roster: true, filter: filter)
-            async let b = Peek.load(second, label: "", shortcut: shortcut, roster: true, filter: filter)
-            let results = await [a, b]
-            guard !Task.isCancelled, request == serversRequest else { return }
-            let configured = results.filter { !$0.demo }
-            servers = configured.isEmpty ? [.rosterDemo, .second] : configured
-        }
+        #if targetEnvironment(simulator)
+        if UserDefaults.standard.object(forKey: "previewTab") != nil { servers = [.rosterDemo, .second]; return }
+        #endif
+        async let a = Peek.load(first, label: title, shortcut: shortcut, roster: true, filter: filter, source: serverSource)
+        async let b = Peek.load(second, label: "", shortcut: shortcut, roster: true, filter: filter)
+        let results = await [a, b]
+        guard !Task.isCancelled, request == serversRequest else { return }
+        servers = results.filter { $0.notice != .setup }
         if !servers.indices.contains(current) { current = 0 }
     }
 }
@@ -95,6 +96,9 @@ struct RootView: View {
     @AppStorage("filter") private var filter = ""
     @AppStorage("shortcut") private var shortcut = false
     @AppStorage("source") private var source = ""
+    @AppStorage("serverSource") private var serverSource = ""
+    @Environment(\.scenePhase) private var phase
+    @State private var connecting = false
     @State private var editor: Editor?
     @State private var peopleRevision = 0
     @State private var serverRevision = 0
@@ -107,16 +111,16 @@ struct RootView: View {
         NavigationStack {
             switch tab {
             case .home:
-                HomeScreen(l: l, edit: { editor = .friends })
+                HomeScreen(l: l, edit: { editor = .friends }, connect: { connecting = true })
                     .refreshable { await library.refreshPeople(favorites, source) }
             case .servers:
-                ServerScreen(l: l, edit: { editor = .servers })
-                    .refreshable { await library.refreshServers(first, second, label, filter, shortcut) }
+                ServerScreen(l: l, edit: { editor = .servers }, connect: { connecting = true })
+                    .refreshable { await library.refreshServers(first, second, label, filter, shortcut, serverSource) }
             case .widgets:
-                Gallery(l: l, ids: favorites, first: first, second: second, source: source,
+                Gallery(l: l, ids: favorites, first: first, second: second, source: source, serverSource: serverSource,
                         shortcut: shortcut, label: label, filter: filter, editor: $editor)
             case .settings:
-                Preferences(language: $language, accent: $accent, source: source, editor: $editor)
+                Preferences(language: $language, accent: $accent, source: source, editor: $editor, connect: { connecting = true })
             }
         }
     }
@@ -128,11 +132,42 @@ struct RootView: View {
         .environmentObject(library)
         .cordFont(.body)
         .tint(Ink.accents[accent])
-        .task(id: peopleRevision) { await library.refreshPeople(favorites, source) }
-        .task(id: serverRevision) { await library.refreshServers(first, second, label, filter, shortcut) }
+        .task(id: peopleRevision) {
+            guard phase == .active else { return }
+            repeat {
+                await library.refreshPeople(favorites, source)
+                if favorites.isEmpty { return }
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            } while !Task.isCancelled && phase == .active
+        }
+        .task(id: serverRevision) {
+            guard phase == .active else { return }
+            repeat {
+                await library.refreshServers(first, second, label, filter, shortcut, serverSource)
+                if first.isEmpty || shortcut { return }
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            } while !Task.isCancelled && phase == .active
+        }
+        .onChange(of: phase) { _, _ in peopleRevision += 1; serverRevision += 1 }
+        .sheet(isPresented: $connecting) {
+            BotSetup(l: l, existing: serverSource) { base, config in
+                source = base.appendingPathComponent("users").absoluteString
+                serverSource = base.appendingPathComponent("guilds").absoluteString
+                ids = config.user_ids.joined(separator: ",")
+                user = config.user_ids.first ?? ""
+                first = config.guild_id
+                shortcut = false
+                label = ""
+                filter = ""
+                library.current = 0
+                peopleRevision += 1
+                serverRevision += 1
+                selected = .home
+            }
+        }
         .sheet(item: $editor) { kind in
             EditScreen(kind: kind, l: l, ids: favorites, first: first, second: second, title: label,
-                       filter: filter, shortcut: shortcut, source: source) { draft in
+                       filter: filter, shortcut: shortcut, source: source, serverSource: serverSource) { draft in
                 switch kind {
                 case .friends:
                     ids = ActivityList.ids(draft.ids).joined(separator: ",")
@@ -144,6 +179,7 @@ struct RootView: View {
                     label = draft.title
                     filter = draft.filter
                     shortcut = draft.shortcut
+                    serverSource = draft.serverSource
                     library.current = 0
                     serverRevision += 1
                 case .source:
@@ -166,6 +202,7 @@ struct EditScreen: View {
     @State var filter: String
     @State var shortcut: Bool
     @State var source: String
+    @State var serverSource: String
     let save: (EditScreen) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -194,7 +231,7 @@ struct EditScreen: View {
                     Section("Discord ID") {
                         TextField(l("ユーザーIDを入力", "User IDs"), text: $ids, axis: .vertical)
                             .keyboardType(.numbersAndPunctuation).lineLimit(2...6)
-                        Text(l("カンマか改行で4人まで。空欄で見本に戻ります。", "Up to four IDs separated by commas or new lines. Clear to see examples."))
+                        Text(l("カンマか改行で4人まで。空欄で登録を解除します。", "Up to four IDs separated by commas or new lines. Clear to remove all."))
                         Text(l("保存するとIDを次の取得先に送信します。", "Saving sends IDs to the following service."))
                         Text(source.isEmpty ? "Lanyard" : source).cordFont(.footnote)
                     }
@@ -206,7 +243,12 @@ struct EditScreen: View {
                         TextField(l("メンバー名で絞り込み", "Member filter"), text: $filter)
                         Toggle(l("ショートカットのみ", "Shortcut only"), isOn: $shortcut)
                     }
-                    Text(l("人数表示にはサーバーの公開ウィジェットが必要です。空欄で見本に戻ります。", "Counts require the public server widget. Clear both fields to see examples."))
+                    if !serverSource.isEmpty {
+                        Text(l("1件目はBotから取得します。2件目にはDiscordの公開APIを使います。", "The first server uses the bot. The second uses Discord’s public API."))
+                        Button(l("1件目も公開APIに切り替える", "Use the public API for both"), role: .destructive) { serverSource = "" }
+                    } else {
+                        Text(l("人数表示にはDiscordの公開ウィジェットかBotが必要です。", "Counts require the public widget or a bot."))
+                    }
                 case .source:
                     Section(l("自分のBot用API", "Your Bot API")) {
                         TextField("https://example.org/v1/users", text: $source).keyboardType(.URL)

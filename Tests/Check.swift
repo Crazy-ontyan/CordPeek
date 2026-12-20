@@ -26,7 +26,23 @@ struct Check {
         precondition(profile.game(at: .now)?.name == "Minecraft")
         precondition(profile.song(at: .now)?.artist == "Aoi")
         precondition(profile.song(at: Date().addingTimeInterval(181)) == nil)
-        let demo = await ActivityList.load("", large: true)
+        let empty = await ActivityList.load("", large: true)
+        precondition(empty.profiles.isEmpty)
+        let unconfigured = await Peek.load("", label: "", shortcut: false)
+        precondition(!unconfigured.demo && unconfigured.notice == .setup)
+        let base = BotConfig.base("https://example.org/")!
+        precondition(base.absoluteString == "https://example.org/v1")
+        for invalid in ["", "http://example.org", "https://example.org/?key=abc", "https://example.org/token"] {
+            precondition(BotConfig.base(invalid) == nil)
+        }
+        let source = base.appendingPathComponent("users").absoluteString
+        let inputPair = WidgetInput(WidgetInput.copy(id, source: source), fallback: "https://wrong.example.org")
+        precondition(inputPair.source == source && inputPair.target == id)
+        precondition(Profile.endpoint(WidgetInput("|" + id).source) == nil)
+        precondition(WidgetInput(id).source.isEmpty)
+        precondition(BotConfig(guild_id: id, user_ids: [id], name: "").valid)
+        precondition(!BotConfig(guild_id: id, user_ids: [id, id], name: "").valid)
+        let demo = ActivityList.sample
         precondition(demo.profiles.count == 4 && demo.profiles.allSatisfy { $0.demo })
         let changes = demo.changes(after: .now)
         precondition(changes.count == 2 && changes[0] < changes[1])

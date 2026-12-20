@@ -5,7 +5,7 @@ struct Gallery: View {
     @EnvironmentObject private var library: Library
     @AppStorage("accent") private var accent = 0
     let l: DisplayLanguage
-    let ids, first, second, source: String
+    let ids, first, second, source, serverSource: String
     let shortcut: Bool
     let label, filter: String
     @Binding var editor: Editor?
@@ -22,11 +22,18 @@ struct Gallery: View {
         if size == 2 { return idList.joined(separator: ",") }
         return idList.indices.contains(person) ? idList[person] : idList.first ?? ""
     }
+    private var endpoint: String {
+        if kind == 0 { return source }
+        return target == first ? serverSource : ""
+    }
     private var small: Bool { kind == 0 ? size == 0 : kind == 1 && layout.small }
     private var large: Bool { kind == 0 ? size == 2 : kind == 2 || layout == .roster }
 
     @ViewBuilder private func preview(_ now: Date) -> some View {
-        if kind == 0 {
+        if (kind == 0 && library.people.profiles.isEmpty) || (kind == 1 && library.servers.isEmpty) {
+            Label(l("IDを追加してください", "Add an ID"), systemImage: "plus.circle")
+                .multilineTextAlignment(.center).padding().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.cell)
+        } else if kind == 0 {
             let list = library.people
             if large {
                 ActivityListCard(list: list, l: l, date: now, fetched: library.updated ?? now)
@@ -36,7 +43,7 @@ struct Gallery: View {
         } else {
             let servers = library.servers
             let index = layout == .pair || !servers.indices.contains(serverIndex) ? 0 : serverIndex
-            let item = servers[index]
+            let item = servers.indices.contains(index) ? servers[index] : Peek.sample
             let other = servers.count > 1 ? servers[1] : Peek(name: "Discord", notice: .invalid)
             Card(item: forCard(item), second: other, layout: kind == 2 ? .inbox : layout, l: l)
         }
@@ -105,19 +112,19 @@ struct Gallery: View {
                             Label(action.title(l), systemImage: "plus").frame(maxWidth: .infinity, minHeight: 46)
                         }.cordFont(.headline).foregroundStyle(.white).background(Ink.fills[accent], in: Capsule())
                     } else {
-                        copyButton(target, l("ID・リンクをコピー", "Copy ID or Link"))
+                        copyButton(WidgetInput.copy(target, source: endpoint),
+                                   endpoint.isEmpty ? l("ID・リンクをコピー", "Copy ID or Link") : l("取得先とIDをまとめてコピー", "Copy Source and IDs"))
                         if kind == 1 && layout == .pair && !second.isEmpty {
                             copyButton(second, l("2件目をコピー", "Copy Second Server"))
                         }
-                        if kind == 0 && !source.isEmpty { copyButton(source, l("APIのURLをコピー", "Copy API URL")) }
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         Label(l("ホーム画面に追加", "Add to Home Screen"), systemImage: "plus.square.dashed").cordFont(.headline)
                         Text(l("ホーム画面でCordPeekを追加し、長押しして「ウィジェットを編集」からIDを貼り付けます。",
                                "Add CordPeek on the Home Screen. Long press, choose Edit Widget and paste the ID."))
-                        if kind == 0 && !source.isEmpty {
-                            Text(l("自分のAPIのURLを先に設定してください。空欄の場合、IDはLanyardに送られます。",
-                                   "Set your API URL first. Leaving it blank sends IDs to Lanyard."))
+                        if !endpoint.isEmpty {
+                            Text(l("コピーした設定をそのままID欄に貼り付けます。取得先も含まれています。IDだけでは公開APIを使います。",
+                                   "Paste the entire value in the ID field. It includes your endpoint. IDs alone use the default public service."))
                         }
                         if kind == 1 {
                             Text(small ? l("小サイズ", "Small") : large ? l("大サイズ", "Large") : l("中サイズ", "Medium"))
@@ -141,6 +148,7 @@ struct Preferences: View {
     @Binding var accent: Int
     let source: String
     @Binding var editor: Editor?
+    let connect: () -> Void
     private var l: DisplayLanguage { language }
 
     var body: some View {
@@ -160,6 +168,7 @@ struct Preferences: View {
                 }
             }.listRowBackground(Ink.cell)
             Section(l("管理", "Manage")) {
+                Button(action: connect) { Label(l("Botに接続", "Connect Bot"), systemImage: "network") }
                 Button { editor = .friends } label: { Label(Editor.friends.title(l), systemImage: "person.2.fill") }
                 Button { editor = .servers } label: { Label(Editor.servers.title(l), systemImage: "server.rack") }
             }.listRowBackground(Ink.cell)
