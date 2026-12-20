@@ -16,7 +16,7 @@ assert s.count("@State private var selected = CordTab.home") == 1
 assert s.count("RootView().onOpenURL") == 1
 s = s.replace("@State private var selected = CordTab.home",
               '@State private var selected = CordTab(rawValue: UserDefaults.standard.integer(forKey: "previewTab")) ?? .home')
-s = s.replace("RootView().onOpenURL", 'RootView().task { if UserDefaults.standard.bool(forKey: "exportCover") { try? renderReadmeCover() } }.onOpenURL')
+s = s.replace("RootView().onOpenURL", 'RootView().task { if UserDefaults.standard.bool(forKey: "exportCover") { try? await renderReadmeCover() } }.onOpenURL')
 p.write_text(s)
 PY
 
@@ -47,14 +47,16 @@ for lang in ja en; do
         echo "Capturing $lang / $screen"
         xcrun simctl launch --terminate-running-process "$device" "$bundle" \
             -AppleLanguages "($lang)" -AppleLocale "$locale" -language "$lang" -previewTab "$tab" -exportCover "$exportCover"
-        sleep 4
-        xcrun simctl io "$device" screenshot "$out/$screen-$lang.png"
         if [[ "$screen" == home ]]; then
             container=$(xcrun simctl get_app_container "$device" "$bundle" data)
-            if [[ -f "$container/Documents/cover.png" ]]; then
-                mv "$container/Documents/cover.png" "$out/cover-$lang.png"
-            fi
+            for _ in {1..60}; do
+                [[ -s "$container/Documents/cover.png" ]] && break
+                sleep 1
+            done
+            mv "$container/Documents/cover.png" "$out/cover-$lang.png"
         fi
+        sleep 4
+        xcrun simctl io "$device" screenshot "$out/$screen-$lang.png"
         tab=$((tab+1))
     done
 done

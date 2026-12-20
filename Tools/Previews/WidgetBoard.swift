@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The app target only receives this file in a temporary simulator build.
 private struct WidgetBoard: View {
@@ -37,11 +38,43 @@ private struct WidgetBoard: View {
 }
 
 @MainActor
-func renderReadmeCover() throws {
+func renderReadmeCover() async throws {
+    // A live hosting controller also renders UIKit-backed timed progress bars.
+    // ImageRenderer substitutes placeholders for these controls.
     let language: DisplayLanguage = UserDefaults.standard.string(forKey: "language") == "ja" ? .ja : .en
+    let url = URL.documentsDirectory.appending(path: "cover.png")
     let board = WidgetBoard(language: language).environment(\.colorScheme, .dark)
-    let renderer = ImageRenderer(content: board)
-    renderer.scale = 2
-    guard let data = renderer.uiImage?.pngData() else { throw CocoaError(.fileWriteUnknown) }
-    try data.write(to: URL.documentsDirectory.appending(path: "cover.png"), options: .atomic)
+    let host = UIHostingController(rootView: board)
+    host.safeAreaRegions = []
+    let size = CGSize(width: 1010, height: 506)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 2
+    format.opaque = true
+    let renderer = UIGraphicsImageRenderer(size: size, format: format)
+
+    for _ in 0..<60 {
+        if let parent = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .compactMap({ $0.keyWindow?.rootViewController }).first {
+            parent.addChild(host)
+            host.view.frame = CGRect(origin: .zero, size: size)
+            parent.view.addSubview(host.view)
+            host.didMove(toParent: parent)
+            defer {
+                host.willMove(toParent: nil)
+                host.view.removeFromSuperview()
+                host.removeFromParent()
+            }
+            host.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(800))
+            let png = renderer.pngData { context in
+                if !host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true) {
+                    host.view.layer.render(in: context.cgContext)
+                }
+            }
+            try png.write(to: url, options: .atomic)
+            return
+        }
+        try await Task.sleep(for: .milliseconds(200))
+    }
+    throw CocoaError(.fileWriteUnknown)
 }
