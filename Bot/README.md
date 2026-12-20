@@ -6,7 +6,7 @@
 
 ## R330などのLinuxサーバーに設置する
 
-1つのDiscordサーバーで、共有に同意した1〜4人の現在のアクティビティを表示する個人用Botです。Discordの公開ウィジェットやLanyardへの参加は不要です。iPhoneとBotのマシンを同じTailscaleアカウントで接続してください。
+1つのDiscordサーバーのメンバー一覧と、共有に同意したお気に入り1〜4人の現在のアクティビティを表示する個人用Botです。Discordの公開ウィジェットやLanyardへの参加は不要です。iPhoneとBotのマシンを同じTailscaleアカウントで接続してください。
 
 ### 1. Discordで準備する
 
@@ -45,7 +45,9 @@ tailscale serve --bg http://127.0.0.1:8787
 
 ### 取得範囲と確認方法
 
-- オンライン人数はBot以外の合計です。名前、ゲーム、Spotify、通話の詳細は登録者だけが対象です。通話はBotと全員ロールの両方から見えるボイスチャンネルが対象です。Discordで共有されていない曲や画像、非表示のプレイ情報は取得できません。
+- v0.3.0以降はアプリを開いている間にBotからの変更通知を待ちます。Botを旧版から更新する場合はソースを更新し、Botディレクトリでインストールスクリプトを再実行します。既存のトークンと設定は引き継がれます。
+
+- オンライン人数はBot以外の合計です。サーバー一覧にはオフラインを含む全メンバーのID、名前、アバター、状態、共有されたゲーム名と通話状況が含まれます。Botは別枠です。曲名やカスタムステータスなどを含む詳細APIは登録したお気に入りだけが対象です。通話はBotと全員ロールの両方から見えるボイスチャンネルが対象です。Discordで共有されていない曲や画像、非表示のプレイ情報は取得できません。[Discordのアクティビティ共有設定](https://support.discord.com/hc/ja/articles/7931156448919) はサーバーごとに確認できます。
 - [Discord Gateway](https://docs.discord.com/developers/events/gateway) の現在の状態をメモリに保持します。メッセージ本文、DM、未読数は取得せず、行動履歴は保存しません。
 - APIはループバックだけで待ち受けます。[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) が付けるログイン情報を照合します。Funnelや外部プロキシで公開しないでください。同じゲスト上のプロセスは信頼できるものだけを動かしてください。
 - `systemctl status cordpeek` と `curl http://127.0.0.1:8787/health` で接続を確認できます。503ならBotの招待先・サーバーID・Intents、設定取得が409なら対象者のIDと在籍、403ならTailscaleのログインを確認します。起動失敗時は `journalctl -u cordpeek -n 20` を確認します。ログや環境設定をそのまま公開しないでください。
@@ -54,11 +56,13 @@ tailscale serve --bg http://127.0.0.1:8787
 
 ## Set up a personal bot
 
-Use a dedicated Debian 13 guest. For Proxmox, use an unprivileged container with nesting and a [TUN device](https://tailscale.com/docs/features/containers/lxc/lxc-unprivileged). The bot supports one guild and one to four consenting members.
+Use a dedicated Debian 13 guest. For Proxmox, use an unprivileged container with nesting and a [TUN device](https://tailscale.com/docs/features/containers/lxc/lxc-unprivileged). The bot supports the roster of one guild and detailed presence for one to four consenting favorites.
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application. Enable **Presence Intent** and **Server Members Intent** on the Bot page. Install it in your guild using the bot scope and **View Channels** permission. Copy the guild ID and member IDs in Developer Mode.
 2. Run the two shell blocks above as root inside the guest. Install [Tailscale](https://pkgs.tailscale.com/stable/#debian-trixie) before the second block. Use the same untagged account as your iPhone. Enable HTTPS and MagicDNS. Enter the guild ID, comma-separated user IDs and bot token at the setup prompts. The token stays in a root-only file on the guest. Rerun the setup command to change users.
 3. With Tailscale connected and DNS enabled on the iPhone, open **Home → Connect Bot**, paste the displayed HTTPS origin and tap **Test Connection → Import and Save**. This replaces favorites and the first server. The second server uses Discord’s public API.
 4. In **Widgets**, choose a size, tap **Copy Source and IDs** and paste the entire value into each widget’s ID field. Repeat after changing your source or IDs.
 
-The online total excludes bots. Only selected members appear in activity and voice details. Only voice channels visible to both the bot and the everyone role are listed. The service keeps current state in memory and does not collect messages or activity history. Use a dedicated trusted guest and [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) only. Other local processes can supply identity headers. Never expose the backend through a public proxy. Check `systemctl status cordpeek` and `curl http://127.0.0.1:8787/health` if the connection fails.
+Version 0.3.0 listens for Discord changes in the foreground. After pulling the latest source, rerun the installer in the Bot directory to upgrade the service and keep existing settings.
+
+The online total excludes bots. The roster includes IDs, display names, avatars, statuses, shared game names and visible voice participation for all members, including offline accounts. Bots are listed separately. Rich activity, Spotify and custom status details are limited to favorites. Only voice channels visible to both the bot and the everyone role are listed. The service keeps current state in memory and does not collect messages or activity history. Use a dedicated trusted guest and [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) only. Other local processes can supply identity headers. Never expose the backend through a public proxy. Check `systemctl status cordpeek` and `curl http://127.0.0.1:8787/health` if the connection fails.

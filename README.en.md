@@ -30,6 +30,8 @@ An unofficial iPhone widget for public Discord activity and server information.
 | Large | Up to four favorites in one list | Up to five visible members, with a name filter |
 
 - A game and a Spotify track can appear together. Artwork, details, and elapsed time depend on what’s shared.
+- With the bot connected, search all members in Servers, including offline users. Bots appear separately. The large roster widget shows the first five matches.
+- Favorites also support streaming, watching, listening, competing and custom statuses.
 - Tap a medium server widget to open the channel in Discord. You decide whether to join.
 - The app follows your iPhone’s light or dark appearance. Choose English or Japanese for each widget.
 
@@ -44,7 +46,7 @@ An unofficial iPhone widget for public Discord activity and server information.
   <a href="docs/screens/settings-en.png"><img src="docs/screens/settings-en.png" width="23%" alt="Settings"></a>
 </p>
 
-Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Build 2. Build 3 shows setup instructions on first launch. Select an image to view it at full size. [View Home in light mode](docs/screens/light-en.png)
+Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Build 2. Build 5 shows setup instructions on first launch. Select an image to view it at full size. [View Home in light mode](docs/screens/light-en.png)
 
 <a id="download"></a>
 
@@ -52,13 +54,13 @@ Captured with sample data on the iPhone 17 Pro simulator running iOS 26.2 in Bui
 
 CordPeek requires an **iPhone running iOS 17 or later**. The development build is an unsigned IPA that you sign yourself.
 
-**[v0.2.0 · Build 3](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50615202212)** · [SHA-256](docs/build-3.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/6b2ef474495b974e21991eb9b9ad403b378994ce)
+**[v0.3.0 · Build 5](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50618758338)** · [SHA-256](docs/build-5.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/1c4153d1843348d69fe881bfa83b9472961196f5)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 3 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 5 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 3 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 5 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -105,7 +107,11 @@ Counts require Discord’s [public server widget](https://docs.discord.com/devel
 
 CordPeek saves configured IDs, your custom endpoint, and display preferences on the device. It doesn’t ask for your Discord password, user token, or bot token. Anyone who knows a user’s ID can query the information that person shares through Lanyard.
 
-[iOS schedules widget refreshes](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date). A moving timer can outlast a game session, and a track change may take time to appear. The foreground app refreshes activity about every 30 seconds and servers about every minute. Pull down to refresh manually.
+[iOS schedules widget refreshes](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date). A moving timer can outlast a game session, and a track change may take time to appear. Bot widgets request a refresh after five minutes. Use the refresh button to request an earlier update.
+
+With the bot connected, the app listens for changes to the visible tab and refetches data when Discord sends an update. Listening stops when the app goes into the background. The public defaults use 30 seconds for activity and 60 seconds for servers. Pull down on Home or Servers to refresh manually.
+
+The bot shows current activity shared with the server. Recent history and information shared only with friends may differ. Check the [Discord sharing settings](https://support.discord.com/hc/en-us/articles/7931156448919-Activity-Sharing-on-Discord-FAQ).
 
 <a id="build"></a>
 

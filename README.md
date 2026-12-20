@@ -29,7 +29,8 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
 | 中 | ゲームの詳細、ジャケット、アーティスト、再生位置 | 通話中のチャンネルと参加者 |
 | 大 | お気に入りを最大4人まで一覧表示 | 公開メンバーを名前で絞り込み（最大5人） |
 
-- ゲーム名とSpotifyの曲名を同時に表示できます。画像や経過時間は、ゲームや曲の情報に含まれる場合に表示します。
+- Bot接続時は「サーバー」で全メンバーを検索できます。オフラインの人も含み、Botは別枠に表示します。ウィジェットのメンバー一覧は先頭5件です。
+- お気に入りでは配信、視聴、カスタムステータスにも対応しています。ゲーム名とSpotifyの曲名を同時に表示できます。画像や経過時間は、ゲームや曲の情報に含まれる場合に表示します。
 - 中サイズのサーバーウィジェットから通話中のチャンネルを開けます。参加はDiscord側で選べます。
 - アプリは日本語・英語とライト・ダーク表示に対応します。ウィジェットごとに言語を選べます。
 
@@ -44,7 +45,7 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
   <a href="docs/screens/settings-ja.png"><img src="docs/screens/settings-ja.png" width="23%" alt="設定"></a>
 </p>
 
-Build 2の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。Build 3では未設定時に接続方法を表示します。画像を選ぶと拡大できます。 [ライトモードを見る](docs/screens/light-ja.png)
+Build 2の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。Build 5では未設定時に接続方法を表示します。画像を選ぶと拡大できます。 [ライトモードを見る](docs/screens/light-ja.png)
 
 <a id="download"></a>
 
@@ -52,13 +53,13 @@ Build 2の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで�
 
 **iOS 17以降のiPhone** に対応しています。配布しているIPAは未署名の開発版です。インストール時にご自身のAppleアカウントで署名します。
 
-**[v0.2.0 · Build 3 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50615202212)** · [SHA-256](docs/build-3.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/6b2ef474495b974e21991eb9b9ad403b378994ce)
+**[v0.3.0 · Build 5 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50618758338)** · [SHA-256](docs/build-5.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/1c4153d1843348d69fe881bfa83b9472961196f5)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 3の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 5の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 3はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 5はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 
@@ -105,7 +106,11 @@ Build 3はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 
 登録したID、独自APIのURL、表示設定は端末に保存します。Discordのパスワード、ユーザートークン、Botトークンの入力は不要です。Lanyardで公開した情報は、ユーザーIDを知る第三者も取得できます。
 
-ウィジェットの[更新時刻はiOSが決めます](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)。経過時間が動いていても、曲の変更やゲーム終了の反映が遅れる場合があります。アプリを開いている間はアクティビティを約30秒、サーバーを約60秒ごとに更新します。画面を下に引いて再取得することもできます。
+ウィジェットの[更新時刻はiOSが決めます](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)。経過時間が動いていても、曲の変更やゲーム終了の反映が遅れる場合があります。Bot接続時は約5分後の再取得をiOSにリクエストします。早く確認したい場合はウィジェットの更新ボタンをタップしてください。
+
+アプリでホーム・サーバー・ウィジェットの各画面を開いている間は、BotがDiscordから変更を受け取ると表示中のデータを再取得します。アプリがバックグラウンドに移ると待機を終了します。標準の公開APIではアクティビティを約30秒、サーバーを約60秒ごとに更新します。ホームとサーバーは下に引いて手動更新もできます。
+
+アクティビティには、その時点でDiscordがBotに送った情報を使います。過去のプレイ履歴や、フレンドだけに共有された情報は表示されない場合があります。[Discordの共有設定](https://support.discord.com/hc/ja/articles/7931156448919)も確認してください。
 
 <a id="build"></a>
 
