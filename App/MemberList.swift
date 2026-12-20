@@ -18,9 +18,34 @@ struct MemberAvatar: View {
     }
 }
 
+struct FavoriteStar: View {
+    let id: String
+    let name: String
+    let l: DisplayLanguage
+    @Binding var favorites: [String]
+    private var selected: Bool { favorites.contains(id) }
+
+    var body: some View {
+        Button {
+            favorites = ActivityList.toggling(id, in: favorites)
+        } label: {
+            Image(systemName: selected ? "star.fill" : "star")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(selected ? Ink.pair(0xa56600, 0xffcf53) : Ink.quiet)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel(selected ? l("\(name)をお気に入りから外す", "Remove \(name) from favorites")
+                                         : l("\(name)をお気に入りに追加", "Add \(name) to favorites"))
+    }
+}
+
 struct MemberList: View {
     let server: Peek
     let l: DisplayLanguage
+    let usesBot: Bool
+    @Binding var favorites: [String]
+    let showHome: () -> Void
+    private var canFavorite: Bool { usesBot && server.supportsFavorites && !server.demo }
     @State private var query = ""
     @State private var botsExpanded = false
 
@@ -37,6 +62,26 @@ struct MemberList: View {
                 Text(String(people.count)).cordFont(.subheadline).foregroundStyle(Ink.quiet)
                 Spacer()
                 if server.partial { Text(l("一部のみ", "Partial list")).cordFont(.caption) }
+            }
+            if canFavorite {
+                Button(action: showHome) {
+                    HStack(spacing: 8) {
+                        Label(l("お気に入り", "Favorites"), systemImage: "star.fill")
+                        Text(String(favorites.count)).monospacedDigit()
+                        Spacer()
+                        Text(l("ホームを見る", "View Home")).cordFont(.footnote)
+                        Image(systemName: "chevron.right").font(.caption)
+                    }.frame(minHeight: 44)
+                }.disabled(favorites.isEmpty)
+                if favorites.isEmpty {
+                    Text(l("名前の横の☆をタップすると、ホームでアクティビティを確認できます。",
+                           "Tap the star beside a name to see their activity on Home."))
+                        .cordFont(.footnote).foregroundStyle(Ink.quiet)
+                }
+            } else if usesBot && !server.demo {
+                Text(l("メンバーから選ぶにはCordPeek Botを更新してください。",
+                       "Update CordPeek Bot to choose favorites from this list."))
+                    .cordFont(.footnote).foregroundStyle(Ink.quiet)
             }
             if !server.demo {
                 HStack {
@@ -80,8 +125,11 @@ struct MemberList: View {
                 Spacer(minLength: 4)
                 if member.channel_id != nil { Image(systemName: "headphones").foregroundStyle(.tint) }
                 Text(statusText(member.status, l)).cordFont(.caption).foregroundStyle(Ink.quiet)
+                if canFavorite, member.bot == false, let id = member.id, Profile.validID(id) {
+                    FavoriteStar(id: id, name: member.username ?? id, l: l, favorites: $favorites)
+                }
             }.padding(12).background(Ink.cell, in: RoundedRectangle(cornerRadius: 16))
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
         }
     }
 }

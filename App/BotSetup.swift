@@ -3,6 +3,7 @@ import SwiftUI
 struct BotSetup: View {
     let l: DisplayLanguage
     let existing: String
+    let source, first: String
     let save: (URL, BotConfig) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
@@ -45,9 +46,13 @@ struct BotSetup: View {
                 }
                 if let result, let base = BotConfig.base(address) {
                     Section(result.name) {
-                        ForEach(result.user_ids, id: \.self) { id in Label(id, systemImage: "person.fill") }
-                        Text(l("お気に入りと1件目のサーバーを置き換え、表示名と絞り込みをリセットします。ウィジェットは別途設定します。",
-                               "Replaces favorites and the first server, resets its label and filter, and enables live data. Configure widgets separately."))
+                        if result.reconnecting(base, serverSource: existing, source: source, first: first) {
+                            Text(l("このiPhoneのお気に入りを保持して再接続します。", "Reconnect and keep this iPhone’s favorites."))
+                        } else {
+                            Text(l("1件目のサーバーとお気に入りを置き換えます。サーバーのメンバー一覧で☆をタップして選べます。",
+                                   "Replaces the first server and favorites. Tap a star in the member list to choose favorites."))
+                            ForEach(result.user_ids, id: \.self) { id in Label(id, systemImage: "person.fill") }
+                        }
                         Button(l("読み込んで保存", "Import and Save")) { save(base, result); dismiss() }
                     }
                 }

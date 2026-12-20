@@ -6,8 +6,22 @@ struct BotConfig: Decodable {
     let name: String
 
     var valid: Bool {
-        Profile.validID(guild_id) && (1...ActivityList.limit).contains(user_ids.count)
+        Profile.validID(guild_id) && user_ids.count <= ActivityList.limit
             && Set(user_ids).count == user_ids.count && user_ids.allSatisfy(Profile.validID)
+    }
+
+    static func linked(serverSource: String, source: String) -> Bool {
+        guard !serverSource.isEmpty, !source.isEmpty,
+              let guilds = Profile.endpoint(serverSource), guilds.lastPathComponent == "guilds",
+              let users = Profile.endpoint(source) else { return false }
+        let base = guilds.deletingLastPathComponent()
+        return base.lastPathComponent == "v1" && users == base.appendingPathComponent("users")
+    }
+
+    func reconnecting(_ base: URL, serverSource: String, source: String, first: String) -> Bool {
+        Self.linked(serverSource: serverSource, source: source)
+            && Profile.endpoint(serverSource) == base.appendingPathComponent("guilds")
+            && Destination(first)?.server == guild_id
     }
 
     static func base(_ value: String) -> URL? {

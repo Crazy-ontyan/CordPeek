@@ -45,6 +45,7 @@ struct Guild: Decodable {
     let presence_count: Int
     let channels: [Channel]
     let members: [Member]
+    var member_favorites: Bool? = nil
 
     func roster(matching filter: String) -> [Member] {
         let search = filter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -81,6 +82,7 @@ struct Peek {
     var notice: Notice? = nil
     var url: URL? = nil
     var revision: String? = nil
+    var supportsFavorites = false
     var demo = false
     var rows: [Guild.Member] = []
     var faces: [Int: CGImage] = [:]
@@ -176,6 +178,7 @@ struct Peek {
             case 200:
                 let guild = try JSONDecoder().decode(Guild.self, from: data)
                 var item = make(guild, title: title, url: dest.url)
+                item.supportsFavorites = !source.isEmpty && guild.member_favorites == true
                 item.revision = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-CordPeek-Revision")
                 if !voiceMode { item.url = dest.url }
                 var people = voiceMode ? guild.members.filter { $0.channel_id == item.voiceURL?.lastPathComponent && $0.channel_id != nil } : guild.members

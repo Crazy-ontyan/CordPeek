@@ -67,6 +67,33 @@ struct Check {
         precondition(WidgetInput(id).source.isEmpty)
         precondition(BotConfig(guild_id: id, user_ids: [id], name: "").valid)
         precondition(!BotConfig(guild_id: id, user_ids: [id, id], name: "").valid)
+        let clean = BotConfig(guild_id: id, user_ids: [], name: "Fresh install")
+        let guildSource = base.appendingPathComponent("guilds").absoluteString
+        precondition(clean.valid)
+        precondition(clean.reconnecting(base, serverSource: guildSource, source: source, first: link))
+        precondition(!clean.reconnecting(base, serverSource: guildSource, source: source, first: id + "9"))
+        precondition(!BotConfig.linked(serverSource: guildSource, source: ""))
+        precondition(!BotConfig.linked(serverSource: guildSource, source: "https://other.example/v1/users"))
+        let rosterJSON = """
+        {"name":"Guild","presence_count":1,"channels":[],"member_favorites":true,
+         "members":[{"id":"123456789012345678","bot":false,"username":"Test"}]}
+        """
+        let privateRoster = try JSONDecoder().decode(Guild.self, from: Data(rosterJSON.utf8))
+        precondition(privateRoster.member_favorites == true && privateRoster.members.first?.id == id)
+        let selected = (0..<9).map { String(123456789012345670 + $0) }
+        let starred = selected.reduce([String]()) { ActivityList.toggling($1, in: $0) }
+        precondition(starred == selected)
+        precondition(ActivityList.toggling(id, in: [id]).isEmpty)
+        precondition(ActivityList.toggling("bad", in: starred) == selected)
+        precondition(ActivityList.page(starred, index: 1) == Array(selected[4...7]))
+        precondition(ActivityList.page(starred, index: 2) == [selected.last!])
+        precondition(ActivityList.page(starred, index: 3).isEmpty)
+        let all = await ActivityList.loadFavorites(starred) { uid in
+            if uid == id { return Profile(problem: .missing) }
+            return Profile(revision: uid)
+        }
+        precondition(all.profiles.count == 9 && all.profiles.last?.problem == .missing)
+        precondition(all.profiles.compactMap(\.revision) == Array(selected.dropLast()))
         let demo = ActivityList.sample
         precondition(demo.profiles.count == 4 && demo.profiles.allSatisfy { $0.demo })
         let changes = demo.changes(after: .now)

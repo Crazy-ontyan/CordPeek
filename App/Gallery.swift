@@ -9,17 +9,20 @@ struct Gallery: View {
     let shortcut: Bool
     let label, filter: String
     @Binding var editor: Editor?
+    let chooseFavorites: () -> Void
     @State private var kind = 0
     @State private var size = 1
     @State private var layout = PeekLayout.voice
     @State private var copied = ""
     @State private var person = 0
+    @State private var page = 0
     @State private var serverIndex = 0
 
-    private var idList: [String] { Array(ActivityList.ids(ids).prefix(4)) }
+    private var idList: [String] { ActivityList.ids(ids) }
+    private var pageCount: Int { (idList.count + ActivityList.limit - 1) / ActivityList.limit }
     private var target: String {
         if kind == 1 { return serverIndex == 1 && !second.isEmpty && layout != .pair ? second : first }
-        if size == 2 { return idList.joined(separator: ",") }
+        if size == 2 { return ActivityList.page(idList, index: page).joined(separator: ",") }
         return idList.indices.contains(person) ? idList[person] : idList.first ?? ""
     }
     private var endpoint: String {
@@ -31,12 +34,15 @@ struct Gallery: View {
 
     @ViewBuilder private func preview(_ now: Date) -> some View {
         if (kind == 0 && library.people.profiles.isEmpty) || (kind == 1 && library.servers.isEmpty) {
-            Label(l("IDを追加してください", "Add an ID"), systemImage: "plus.circle")
+            Label(kind == 0 && BotConfig.linked(serverSource: serverSource, source: source)
+                  ? l("サーバーで☆を選択", "Star a member in Servers")
+                  : l("IDを追加してください", "Add an ID"), systemImage: "plus.circle")
                 .multilineTextAlignment(.center).padding().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.cell)
         } else if kind == 0 {
             let list = library.people
             if large {
-                ActivityListCard(list: list, l: l, date: now, fetched: library.updated ?? now)
+                let visible = ActivityList.page(list.profiles, index: page)
+                ActivityListCard(list: ActivityList(profiles: visible), l: l, date: now, fetched: library.updated ?? now)
             } else if let profile = list.profiles.indices.contains(person) ? list.profiles[person] : list.profiles.first {
                 ActivityCard(profile: profile, l: l, date: now, fetched: library.updated ?? now, compact: small)
             }
@@ -81,6 +87,14 @@ struct Gallery: View {
                         Text(l("中", "Medium")).tag(1)
                         Text(l("大", "Large")).tag(2)
                     }.pickerStyle(.segmented)
+                    if size == 2 && pageCount > 1 {
+                        Picker(l("表示するメンバー", "Members to display"), selection: $page) {
+                            ForEach(0..<pageCount, id: \.self) { i in
+                                let start = i * ActivityList.limit
+                                Text("\(start + 1) – \(min(start + ActivityList.limit, idList.count))").tag(i)
+                            }
+                        }.pickerStyle(.menu)
+                    }
                     if size < 2 && !ids.isEmpty && library.people.profiles.count > 1 {
                         Picker(l("メンバー", "Member"), selection: $person) {
                             ForEach(library.people.profiles.indices, id: \.self) { i in
@@ -108,7 +122,7 @@ struct Gallery: View {
                 } else {
                     let action: Editor = kind == 0 ? .friends : .servers
                     if target.isEmpty {
-                        Button { editor = action } label: {
+                        Button { if kind == 0 { chooseFavorites() } else { editor = action } } label: {
                             Label(action.title(l), systemImage: "plus").frame(maxWidth: .infinity, minHeight: 46)
                         }.cordFont(.headline).foregroundStyle(.white).background(Ink.fills[accent], in: Capsule())
                     } else {
@@ -137,7 +151,7 @@ struct Gallery: View {
                 }
             }.padding(18)
         }.background(Ink.canvas).toolbar(.hidden, for: .navigationBar)
-            .onChange(of: ids) { _,_ in person = 0 }
+            .onChange(of: ids) { _,_ in person = 0; page = 0 }
             .onChange(of: second) { _,_ in serverIndex = 0 }
             .onChange(of: target) { _,_ in copied = "" }
     }
@@ -149,6 +163,7 @@ struct Preferences: View {
     let source: String
     @Binding var editor: Editor?
     let connect: () -> Void
+    let chooseFavorites: () -> Void
     private var l: DisplayLanguage { language }
 
     var body: some View {
@@ -169,7 +184,7 @@ struct Preferences: View {
             }.listRowBackground(Ink.cell)
             Section(l("管理", "Manage")) {
                 Button(action: connect) { Label(l("Botに接続", "Connect Bot"), systemImage: "network") }
-                Button { editor = .friends } label: { Label(Editor.friends.title(l), systemImage: "person.2.fill") }
+                Button(action: chooseFavorites) { Label(Editor.friends.title(l), systemImage: "person.2.fill") }
                 Button { editor = .servers } label: { Label(Editor.servers.title(l), systemImage: "server.rack") }
             }.listRowBackground(Ink.cell)
             Section(header: Text(l("アクティビティ連携", "Activity Connection")),

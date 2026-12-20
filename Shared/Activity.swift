@@ -179,16 +179,41 @@ struct ActivityList {
                                        person("Ren", "dnd", games: [game]), person("Haru", "offline")])
     }
 
+    static func toggling(_ id: String, in selected: [String]) -> [String] {
+        guard Profile.validID(id) else { return selected }
+        if selected.contains(id) { return selected.filter { $0 != id } }
+        return selected + [id]
+    }
+
+    static func page<T>(_ values: [T], index: Int) -> [T] {
+        guard index >= 0, index <= values.count / limit else { return [] }
+        return Array(values.dropFirst(index * limit).prefix(limit))
+    }
+
     static func load(_ input: String, large: Bool,
                      fetch: @escaping @Sendable (String) async -> Profile = { await Profile.fetch($0) }) async -> ActivityList {
-        let users = ids(input).prefix(large ? limit : 1)
-        if users.isEmpty { return ActivityList(profiles: []) }
-        return await withTaskGroup(of: (Int, Profile).self) { group in
-            for (index, id) in users.enumerated() {
-                group.addTask { (index, await fetch(id)) }
+        await loadFavorites(Array(ids(input).prefix(large ? limit : 1)), fetch: fetch)
+    }
+
+    static func loadFavorites(_ users: [String],
+                              fetch: @escaping @Sendable (String) async -> Profile) async -> ActivityList {
+        // Limit concurrent requests while preserving the order selected on the phone.
+        await withTaskGroup(of: (Int, Profile).self) { group in
+            let width = 4
+            for index in users.indices.prefix(width) {
+                group.addTask { (index, await fetch(users[index])) }
             }
+            var next = width
             var ordered = Array(repeating: Profile(problem: .failed), count: users.count)
-            for await (index, profile) in group { ordered[index] = profile }
+            for await (index, profile) in group {
+                ordered[index] = profile
+                if Task.isCancelled { group.cancelAll(); break }
+                if next < users.count {
+                    let position = next
+                    group.addTask { (position, await fetch(users[position])) }
+                    next += 1
+                }
+            }
             return ActivityList(profiles: ordered)
         }
     }

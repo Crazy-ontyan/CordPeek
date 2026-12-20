@@ -73,13 +73,21 @@ struct HomeScreen: View {
     let l: DisplayLanguage
     let edit: () -> Void
     let connect: () -> Void
+    let usesBot: Bool
+    @Binding var favorites: [String]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PageTitle(title: "CordPeek", icon: true, busy: library.loadingPeople, editName: Editor.friends.title(l), edit: edit)
                 if library.people.profiles.isEmpty {
-                    if !library.loadingPeople { ConnectCard(l: l, connect: connect) }
+                    if usesBot {
+                        if favorites.isEmpty {
+                            Text(l("サーバーで名前の横の☆をタップして、見たい人を選んでください。",
+                                   "Choose people by tapping the star next to their name in Servers."))
+                                .cordFont(.subheadline).foregroundStyle(Ink.quiet)
+                        }
+                    } else if !library.loadingPeople { ConnectCard(l: l, connect: connect) }
                 } else {
                     HStack {
                         Text(l("お気に入り", "Favorites")).cordFont(.title3, weight: .bold)
@@ -89,8 +97,7 @@ struct HomeScreen: View {
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
-                            ForEach(library.people.profiles.indices, id: \.self) { i in
-                                let profile = library.people.profiles[i]
+                            ForEach(Array(library.people.profiles.enumerated()), id: \.offset) { i, profile in
                                 let p = profile.presence
                                 VStack(spacing: 6) {
                                     Avatar(index: i, photo: profile.image, demo: profile.demo, status: p?.discord_status ?? "", side: 54)
@@ -103,15 +110,17 @@ struct HomeScreen: View {
                     }
                     Text(l("アクティビティ", "Activity")).cordFont(.title3, weight: .bold)
                     TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                        VStack(spacing: 12) {
-                            ForEach(library.people.profiles.indices, id: \.self) { index in
-                                FriendActivity(profile: library.people.profiles[index], index: index, date: timeline.date, l: l)
+                        LazyVStack(spacing: 12) {
+                            ForEach(Array(library.people.profiles.enumerated()), id: \.offset) { index, profile in
+                                FriendActivity(profile: profile, index: index, date: timeline.date, l: l,
+                                               favoriteID: usesBot && favorites.indices.contains(index) ? favorites[index] : nil,
+                                               favorites: $favorites)
                             }
                         }
                     }
                 }
                 Button(action: edit) {
-                    Label(Editor.friends.title(l), systemImage: "person.2.fill").frame(maxWidth: .infinity, minHeight: 44)
+                    Label(usesBot ? l("サーバーから選ぶ", "Choose from Server") : Editor.friends.title(l), systemImage: "person.2.fill").frame(maxWidth: .infinity, minHeight: 44)
                 }
             }.padding(18)
         }.background(Ink.canvas).toolbar(.hidden, for: .navigationBar)
@@ -123,6 +132,8 @@ private struct FriendActivity: View {
     let index: Int
     let date: Date
     let l: DisplayLanguage
+    let favoriteID: String?
+    @Binding var favorites: [String]
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -136,6 +147,10 @@ private struct FriendActivity: View {
                 Text(p?.discord_user.global_name ?? p?.discord_user.username ?? l("ユーザー \(index + 1)", "User \(index + 1)")).cordFont(.headline)
                 Spacer(minLength: 0)
                 if p != nil { Text(statusText(p?.discord_status, l)).cordFont(.caption).foregroundStyle(Ink.quiet) }
+                if let favoriteID {
+                    FavoriteStar(id: favoriteID, name: p?.discord_user.global_name ?? p?.discord_user.username ?? favoriteID,
+                                 l: l, favorites: $favorites)
+                }
             }
             if let game {
                 HStack(spacing: 11) {
@@ -192,6 +207,9 @@ struct ServerScreen: View {
     let l: DisplayLanguage
     let edit: () -> Void
     let connect: () -> Void
+    let usesBot: Bool
+    @Binding var favorites: [String]
+    let showHome: () -> Void
     private var s: Peek { library.server }
     var body: some View {
         ScrollView {
@@ -244,7 +262,8 @@ struct ServerScreen: View {
                                 if channel.id != s.channels.last?.id { Divider().padding(.leading, 14) }
                             }
                         }.frame(maxWidth: .infinity).background(Ink.cell, in: RoundedRectangle(cornerRadius: 18))
-                        MemberList(server: s, l: l).id(library.current)
+                        MemberList(server: s, l: l, usesBot: usesBot && library.current == 0,
+                                   favorites: $favorites, showHome: showHome).id(library.current)
                     }
                 }
                 Button(Editor.servers.title(l), action: edit).frame(maxWidth: .infinity, minHeight: 44)

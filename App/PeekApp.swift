@@ -58,7 +58,7 @@ final class Library: ObservableObject {
         #if targetEnvironment(simulator)
         if UserDefaults.standard.object(forKey: "previewTab") != nil { people = .sample; return }
         #endif
-        let value = await ActivityList.load(ids, large: true) { await Profile.fetch($0, source: source) }
+        let value = await ActivityList.loadFavorites(ActivityList.ids(ids)) { await Profile.fetch($0, source: source) }
         guard !Task.isCancelled, request == peopleRequest else { return }
         people = value
         updated = value.profiles.isEmpty ? nil : Date()
@@ -118,6 +118,26 @@ struct RootView: View {
     @State private var peopleRevision = 0
     @State private var serverRevision = 0
     private var favorites: String { ids.isEmpty ? user : ids }
+    private var usesBot: Bool {
+        !first.isEmpty && !shortcut && BotConfig.linked(serverSource: serverSource, source: source)
+    }
+    private var favoriteIDs: Binding<[String]> {
+        Binding(get: { ActivityList.ids(favorites) }, set: { values in
+            ids = values.joined(separator: ",")
+            user = values.first ?? ""
+            library.people = ActivityList(profiles: [])
+            library.updated = nil
+            peopleRevision += 1
+            WidgetCenter.shared.reloadTimelines(ofKind: "PeekActivity")
+        })
+    }
+
+    private func chooseFavorites() {
+        if usesBot {
+            library.current = 0
+            selected = .servers
+        } else { editor = .friends }
+    }
     private var l: DisplayLanguage { language }
 
     @State private var selected = CordTab.home
@@ -126,16 +146,18 @@ struct RootView: View {
         NavigationStack {
             switch tab {
             case .home:
-                HomeScreen(l: l, edit: { editor = .friends }, connect: { connecting = true })
+                HomeScreen(l: l, edit: chooseFavorites, connect: { connecting = true },
+                           usesBot: usesBot, favorites: favoriteIDs)
                     .refreshable { await library.refreshPeople(favorites, source) }
             case .servers:
-                ServerScreen(l: l, edit: { editor = .servers }, connect: { connecting = true })
+                ServerScreen(l: l, edit: { editor = .servers }, connect: { connecting = true },
+                             usesBot: usesBot, favorites: favoriteIDs, showHome: { selected = .home })
                     .refreshable { await library.refreshServers(first, second, label, filter, shortcut, serverSource) }
             case .widgets:
                 Gallery(l: l, ids: favorites, first: first, second: second, source: source, serverSource: serverSource,
-                        shortcut: shortcut, label: label, filter: filter, editor: $editor)
+                        shortcut: shortcut, label: label, filter: filter, editor: $editor, chooseFavorites: chooseFavorites)
             case .settings:
-                Preferences(language: $language, accent: $accent, source: source, editor: $editor, connect: { connecting = true })
+                Preferences(language: $language, accent: $accent, source: source, editor: $editor, connect: { connecting = true }, chooseFavorites: chooseFavorites)
             }
         }
     }
@@ -183,19 +205,22 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $connecting) {
-            BotSetup(l: l, existing: serverSource) { base, config in
+            BotSetup(l: l, existing: serverSource, source: source, first: first) { base, config in
+                let keep = config.reconnecting(base, serverSource: serverSource, source: source, first: first)
+                if !keep {
+                    favoriteIDs.wrappedValue = config.user_ids
+                    first = config.guild_id
+                    label = ""
+                    filter = ""
+                    library.servers = []
+                }
                 source = base.appendingPathComponent("users").absoluteString
                 serverSource = base.appendingPathComponent("guilds").absoluteString
-                ids = config.user_ids.joined(separator: ",")
-                user = config.user_ids.first ?? ""
-                first = config.guild_id
                 shortcut = false
-                label = ""
-                filter = ""
                 library.current = 0
                 peopleRevision += 1
                 serverRevision += 1
-                selected = .home
+                selected = favorites.isEmpty ? .servers : .home
             }
         }
         .sheet(item: $editor) { kind in
@@ -203,9 +228,7 @@ struct RootView: View {
                        filter: filter, shortcut: shortcut, source: source, serverSource: serverSource) { draft in
                 switch kind {
                 case .friends:
-                    ids = ActivityList.ids(draft.ids).joined(separator: ",")
-                    user = ActivityList.ids(ids).first ?? ""
-                    peopleRevision += 1
+                    favoriteIDs.wrappedValue = ActivityList.ids(draft.ids)
                 case .servers:
                     first = draft.first.trimmingCharacters(in: .whitespacesAndNewlines)
                     second = draft.second.trimmingCharacters(in: .whitespacesAndNewlines)
