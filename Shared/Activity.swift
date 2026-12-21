@@ -19,10 +19,26 @@ struct Presence: Decodable {
         var application_id: String? = nil
         var assets: Assets? = nil
 
+        // Listening is provider-independent. Only use app names when a player
+        // publishes Playing, which otherwise describes an actual game.
+        private static let players: Set<String> = [
+            "spotify", "bitchord", "applemusic", "youtubemusic", "amazonmusic",
+            "tidal", "deezer", "soundcloud", "musicbee", "foobar2000", "cider",
+            "itunes", "qobuz", "ytmdesktop", "youtubemusicdesktop", "plexamp",
+            "aimp", "winamp", "kugoumusic", "neteasecloudmusic", "qqmusic",
+            "linemusic", "audacious", "dopamineplayer", "tidalhifi", "musicpresence"
+        ]
+
+        static func isPlayer(_ name: String) -> Bool {
+            players.contains(name.lowercased().filter { !$0.isWhitespace && $0 != "-" })
+        }
+
+        var isMusic: Bool { type == 2 || (type == 0 && Self.isPlayer(name)) }
+
         var symbol: String {
+            if isMusic { return "music.note" }
             switch type {
             case 1: return "video.fill"
-            case 2: return "music.note"
             case 3: return "play.tv.fill"
             case 4: return "bubble.left.fill"
             case 5: return "trophy.fill"
@@ -38,6 +54,12 @@ struct Presence: Decodable {
 
         var artworkURL: URL? {
             for key in [assets?.large_image, assets?.small_image].compactMap({ $0 }) {
+                if key.hasPrefix("spotify:") {
+                    let id = key.dropFirst("spotify:".count)
+                    if !id.isEmpty, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) {
+                        return URL(string: "https://i.scdn.co/image/\(id)")
+                    }
+                }
                 if key.hasPrefix("mp:"), key.count > 3,
                    let url = URL(string: "https://media.discordapp.net/\(key.dropFirst(3))"),
                    url.host == "media.discordapp.net" { return url }
@@ -65,6 +87,29 @@ struct Presence: Decodable {
             return url
         }
     }
+    struct NowPlaying {
+        let title: String
+        let artist: String?
+        let timestamps: Times
+        let coverURL: URL?
+
+        var summary: String { artist.map { title + " · " + $0 } ?? title }
+
+        init?(title: String?, artist: String?, timestamps: Times?, coverURL: URL?) {
+            func clean(_ raw: String?) -> String? {
+                guard let raw else { return nil }
+                let text = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                return text.isEmpty ? nil : text
+            }
+            let performer = clean(artist)
+            guard let label = clean(title) ?? performer else { return nil }
+            self.title = label
+            self.artist = performer == label ? nil : performer
+            self.timestamps = timestamps ?? Times(start: nil, end: nil)
+            self.coverURL = coverURL
+        }
+    }
+
     let discord_user: User
     let discord_status: String
     let activities: [Game]
@@ -72,23 +117,41 @@ struct Presence: Decodable {
     let listening_to_spotify: Bool
     struct Display {
         var games: [Game] = []
-        var music: Track?
+        var tracks: [NowPlaying] = []
         var other: [Game] = []
-        var count: Int { games.count + (music == nil ? 0 : 1) + other.count }
+        var count: Int { games.count + tracks.count + other.count }
     }
 
     func display(at date: Date, limit: Int = .max) -> Display {
         // Fill the available rows only after removing expired items. Preserve the
         // provider's order for ties, including multiple simultaneous games.
         let current = activities.filter { ($0.timestamps?.finish ?? .distantFuture) > date }
-        let games = Array(current.filter { $0.type == 0 }.prefix(max(0, limit)))
-        let track = games.count < limit ? song(at: date) : nil
-        let listening = current.filter { $0.type == 2 && !($0.name == "Spotify" && spotify != nil) }
+        let capacity = max(0, limit)
+        let games = Array(current.filter { $0.type == 0 && !$0.isMusic }.prefix(capacity))
+        var tracks: [NowPlaying] = []
+        if let spotify = song(at: date), let track = NowPlaying(
+            title: spotify.song, artist: spotify.artist, timestamps: spotify.timestamps, coverURL: spotify.coverURL
+        ) {
+            tracks.append(track)
+        }
+        var unnamed: [Game] = []
+        for item in current where item.isMusic {
+            let isSpotify = item.name.caseInsensitiveCompare("Spotify") == .orderedSame
+            // Lanyard can send the same Spotify session in both fields.
+            if isSpotify && listening_to_spotify && spotify != nil { continue }
+            if let track = NowPlaying(title: item.details, artist: item.state,
+                                      timestamps: item.timestamps, coverURL: item.artworkURL) {
+                if isSpotify { tracks.insert(track, at: 0) }
+                else { tracks.append(track) }
+            } else {
+                unnamed.append(item)
+            }
+        }
+        tracks = Array(tracks.prefix(capacity - games.count))
         let watching = current.filter { [1, 3, 5].contains($0.type) }
         let statuses = current.filter { $0.type == 4 }
-        let capacity = max(0, limit) - games.count - (track == nil ? 0 : 1)
-        return Display(games: games, music: track,
-                       other: Array((listening + watching + statuses).prefix(capacity)))
+        return Display(games: games, tracks: tracks,
+                       other: Array((unnamed + watching + statuses).prefix(capacity - games.count - tracks.count)))
     }
 
     func song(at date: Date) -> Track? {
@@ -101,11 +164,13 @@ struct Profile {
     struct Response: Decodable { let data: Presence? }
     var presence: Presence? = nil
     var image: CGImage? = nil
-    var gameImages: [URL: CGImage] = [:]
+    var artworkImages: [URL: CGImage] = [:]
     func artwork(for game: Presence.Game) -> CGImage? {
-        game.artworkURL.flatMap { gameImages[$0] }
+        game.artworkURL.flatMap { artworkImages[$0] }
     }
-    var albumImage: CGImage? = nil
+    func artwork(for track: Presence.NowPlaying) -> CGImage? {
+        track.coverURL.flatMap { artworkImages[$0] }
+    }
     var problem: Notice? = nil
     var revision: String? = nil
     var demo = false
@@ -148,16 +213,18 @@ struct Profile {
             guard let p = try JSONDecoder().decode(Response.self, from: data).data,
                   p.discord_user.id == id else { return Profile(problem: .failed) }
             let now = Date()
-            let gameURLs = Set(p.display(at: now, limit: 2).games.compactMap(\.artworkURL))
+            let visible = p.display(at: now)
+            // Keep the art tied to the track even when another activity expires.
+            let urls = Set(visible.games.prefix(2).compactMap(\.artworkURL)
+                         + visible.tracks.prefix(2).compactMap(\.coverURL))
             let avatarURL = p.discord_user.avatar.map { "https://cdn.discordapp.com/avatars/\(id)/\($0).png?size=128" }
             async let avatar = Peek.avatar(avatarURL)
-            async let cover = Peek.thumbnail(p.song(at: now)?.coverURL)
             var images: [URL: CGImage] = [:]
             await withTaskGroup(of: (URL, CGImage?).self) { group in
-                for url in gameURLs { group.addTask { (url, await Peek.thumbnail(url)) } }
+                for url in urls { group.addTask { (url, await Peek.thumbnail(url)) } }
                 for await (url, image) in group { images[url] = image }
             }
-            return await Profile(presence: p, image: avatar, gameImages: images, albumImage: cover,
+            return await Profile(presence: p, image: avatar, artworkImages: images,
                                  revision: response.value(forHTTPHeaderField: "X-CordPeek-Revision"))
         } catch { return Profile(problem: .failed) }
     }

@@ -42,17 +42,17 @@ struct ActivityCard: View {
         }
     }
 
-    private func trackRow(_ track: Presence.Track) -> some View {
+    private func trackRow(_ track: Presence.NowPlaying) -> some View {
         HStack(spacing: compact ? 7 : 10) {
-            artwork(profile.albumImage, album: true)
+            artwork(profile.artwork(for: track), album: true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(track.song).font(titleFont)
-                    if !compact {
-                        Text(track.artist).font(detailFont).opacity(0.75)
+                    Text(track.title).font(titleFont).truncationMode(.tail)
+                    if !compact, let artist = track.artist {
+                        Text(artist).font(detailFont).opacity(0.75)
                     }
                 }
-                if compact { Text(track.artist).font(detailFont).opacity(0.75) }
+                if compact, let artist = track.artist { Text(artist).font(detailFont).opacity(0.75) }
                 if let start = track.timestamps.begin, let end = track.timestamps.finish, start < end {
                     ProgressView(timerInterval: start...end, countsDown: false,
                                  label: { EmptyView() }, currentValueLabel: { EmptyView() })
@@ -81,7 +81,7 @@ struct ActivityCard: View {
                 let visible = p.display(at: date, limit: 2)
                 VStack(alignment: .leading, spacing: compact ? 8 : 9) {
                     ForEach(visible.games.indices, id: \.self) { i in gameRow(visible.games[i]) }
-                    if let track = visible.music { trackRow(track) }
+                    ForEach(visible.tracks.indices, id: \.self) { i in trackRow(visible.tracks[i]) }
                     ForEach(visible.other.indices, id: \.self) { i in
                         let other = visible.other[i]
                         Label(other.summary, systemImage: other.symbol)
@@ -172,7 +172,6 @@ struct ActivityListCard: View {
     private func person(_ profile: Profile, index: Int) -> some View {
         let p = profile.presence
         let visible = p?.display(at: date, limit: 2) ?? Presence.Display()
-        let song = visible.music
         let status = p?.discord_status ?? ""
         let side: CGFloat = list.profiles.count > 3 ? 36 : 41
         return HStack(spacing: 11) {
@@ -203,10 +202,11 @@ struct ActivityListCard: View {
                         }
                     }
                 }
-                if let song {
+                ForEach(visible.tracks.indices, id: \.self) { i in
+                    let song = visible.tracks[i]
                     HStack(spacing: 5) {
                         Image(systemName: "music.note").foregroundStyle(.green).frame(width: 15)
-                        Text(song.song + " · " + song.artist)
+                        Text(song.summary).truncationMode(.tail)
                     }
                     if visible.count == 1 || list.profiles.count < 4 {
                         if let start = song.timestamps.begin, let end = song.timestamps.finish, start < end {
@@ -233,8 +233,8 @@ struct ActivityListCard: View {
                     Artwork(image: profile.artwork(for: visible.games[i]),
                             album: false, side: visible.count == 1 ? side : 30, demo: profile.demo, alternate: index == 2)
                 }
-                if song != nil {
-                    Artwork(image: profile.albumImage, album: true, side: visible.count == 1 ? side : 30,
+                ForEach(visible.tracks.indices, id: \.self) { i in
+                    Artwork(image: profile.artwork(for: visible.tracks[i]), album: true, side: visible.count == 1 ? side : 30,
                             demo: profile.demo, alternate: index == 1)
                 }
             }

@@ -114,37 +114,19 @@ struct RosterActivity: Equatable {
         return text.isEmpty ? nil : text
     }
 
-    // Some desktop music integrations use Playing instead of Listening.
-    private static func player(_ name: String) -> Bool {
-        ["spotify", "bitchord", "apple music", "youtube music", "amazon music",
-         "tidal", "deezer", "soundcloud", "musicbee", "foobar2000", "cider"]
-            .contains(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-    }
-
     static func game(_ member: Guild.Member) -> Self? {
-        guard member.status != "offline", let name = clean(member.game?.name), !player(name) else { return nil }
+        guard member.status != "offline", let name = clean(member.game?.name), !Presence.Game.isPlayer(name) else { return nil }
         return Self(kind: .game, text: name)
     }
 
     static func select(_ presence: Presence, at date: Date) -> Self? {
         guard presence.discord_status != "offline" else { return nil }
-        let active = presence.activities.filter { ($0.timestamps?.finish ?? .distantFuture) > date }
-        for activity in active where activity.type == 0 {
-            if let name = clean(activity.name), !player(name) {
-                return Self(kind: .game, text: name, end: activity.timestamps?.finish)
-            }
+        let visible = presence.display(at: date, limit: 1)
+        if let game = visible.games.first, let name = clean(game.name) {
+            return Self(kind: .game, text: name, end: game.timestamps?.finish)
         }
-        if let track = presence.song(at: date), let text = clean(track.song) ?? clean(track.artist) {
-            return Self(kind: .music, text: text, end: track.timestamps.finish)
-        }
-        var other: Self?
-        for activity in active where activity.type == 2 || (activity.type == 0 && player(activity.name)) {
-            guard let text = clean(activity.details) ?? clean(activity.state) else { continue }
-            let music = Self(kind: .music, text: text, end: activity.timestamps?.finish)
-            if activity.name.caseInsensitiveCompare("Spotify") == .orderedSame { return music }
-            if other == nil { other = music }
-        }
-        return other
+        guard let track = visible.tracks.first else { return nil }
+        return Self(kind: .music, text: track.title, end: track.timestamps.finish)
     }
 
     static func usersURL(_ source: String) -> URL? {

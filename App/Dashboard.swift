@@ -169,14 +169,17 @@ private struct FriendActivity: View {
                     }
                 }
             }
-            if let track = visible.music {
-                if !visible.games.isEmpty { Divider() }
+            ForEach(visible.tracks.indices, id: \.self) { i in
+                let track = visible.tracks[i]
+                if !visible.games.isEmpty || i > 0 { Divider() }
                 HStack(spacing: 11) {
-                    Artwork(image: profile.albumImage, album: true, side: 46, demo: profile.demo, alternate: index == 1)
+                    Artwork(image: profile.artwork(for: track), album: true, side: 46, demo: profile.demo, alternate: index == 1)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(track.song).cordFont(.headline)
-                        Label(track.artist, systemImage: "music.note").cordFont(.subheadline)
-                            .foregroundStyle(Ink.quiet, Ink.accents[1])
+                        Text(track.title).cordFont(.headline)
+                        if let artist = track.artist {
+                            Label(artist, systemImage: "music.note").cordFont(.subheadline)
+                                .foregroundStyle(Ink.quiet, Ink.accents[1])
+                        }
                         if let start = track.timestamps.begin, let end = track.timestamps.finish, start < end {
                             ProgressView(timerInterval: start...end, countsDown: false, label: { EmptyView() },
                                          currentValueLabel: { EmptyView() }).tint(Ink.accents[1]).frame(height: 5)

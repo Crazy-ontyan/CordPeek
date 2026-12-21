@@ -76,10 +76,18 @@ struct Check {
                 .display(at: .now, limit: limit)
         }
         let both = rows([status, gameNow], music: true)
-        precondition(both.count == 2 && both.games.count == 1 && both.music != nil && both.other.isEmpty)
+        precondition(both.count == 2 && both.games.count == 1 && both.tracks.count == 1 && both.other.isEmpty)
         precondition(rows([status, gameNow]).other.first?.type == 4)
         precondition(rows([status], music: true).count == 2)
-        precondition(rows([status, otherMusic]).other.map(\.type) == [2, 4])
+        let listening = rows([status, otherMusic])
+        precondition(listening.tracks.first?.summary == "Track" && listening.other.map(\.type) == [4])
+        precondition(rows([otherMusic, gameNow, status]).tracks.count == 1)
+        precondition(rows([otherMusic, gameNow, status]).other.isEmpty)
+        precondition(rows([otherMusic], limit: 0).count == 0)
+        let duplicate = Presence.Game(type: 2, name: "Spotify", details: "Night Walk", state: "Aoi", timestamps: nil)
+        let mixedTracks = rows([otherMusic, duplicate], music: true)
+        precondition(mixedTracks.tracks.map(\.title) == ["Night Walk", "Track"] && mixedTracks.other.isEmpty)
+        precondition(rows([duplicate], music: true).count == 1)
         precondition(rows([status, gameNow, gameNow], music: true).games.count == 2)
         precondition(rows([status, gameNow, gameNow], music: true, limit: .max).count == 4)
         precondition(rows([live.activities[2], status, gameNow]).count == 2)
@@ -166,6 +174,8 @@ struct Check {
         precondition(game.artworkURL?.absoluteString == "https://media.discordapp.net/external/abc/https/example.org/play.jpg")
         game.assets = .init(large_image: "https://example.org/file.png", small_image: nil)
         precondition(game.artworkURL == nil)
+        game.assets = .init(large_image: "spotify:abc123", small_image: nil)
+        precondition(game.artworkURL?.absoluteString == "https://i.scdn.co/image/abc123")
         game.assets = nil
         precondition(game.artworkURL == nil)
         let spotify = """
@@ -344,10 +354,21 @@ struct Check {
         {"data":{"discord_user":{"id":"\(id)","username":"Example"},"discord_status":"online",
          "activities":[{"type":4,"name":"Custom Status","state":"Private"},
                        {"type":2,"name":"BitChord","details":"A very long title (feat. Someone)","state":"Artist",
+                        "assets":{"large_image":"mp:external/abc/https/example.org/cover.jpg"},
                         "timestamps":{"start":80000,"end":130000}}],
          "spotify":null,"listening_to_spotify":false}}
         """
         let p = try JSONDecoder().decode(Profile.Response.self, from: Data(json.utf8)).data!
+        let visible = p.display(at: now, limit: 2)
+        precondition(visible.games.isEmpty && visible.tracks.count == 1 && visible.other.count == 1)
+        let track = visible.tracks[0]
+        precondition(track.summary == "A very long title (feat. Someone) · Artist")
+        precondition(track.coverURL?.absoluteString == "https://media.discordapp.net/external/abc/https/example.org/cover.jpg")
+        precondition(track.timestamps.begin == now.addingTimeInterval(-20))
+        let end = now.addingTimeInterval(30)
+        precondition(track.timestamps.finish == end)
+        precondition(ActivityList(profiles: [Profile(presence: p)]).changes(after: now) == [end])
+        precondition(p.display(at: end).tracks.isEmpty && p.display(at: end).other.count == 1)
         let song = RosterActivity.select(p, at: now)!
         precondition(song.kind == .music && song.text == "A very long title (feat. Someone)")
         precondition(RosterActivity.select(p, at: now.addingTimeInterval(30)) == nil)
@@ -356,6 +377,21 @@ struct Check {
         let artist = Presence.Game(type: 2, name: "Other Player", details: " ", state: "Artist", timestamps: nil)
         let player = Presence.Game(type: 0, name: "Apple Music", details: "Title", state: nil, timestamps: nil)
         let empty = Presence.Game(type: 2, name: "Player", details: nil, state: nil, timestamps: nil)
+        func display(_ items: [Presence.Game]) -> Presence.Display {
+            Presence(discord_user: p.discord_user, discord_status: "online", activities: items,
+                     spotify: nil, listening_to_spotify: false).display(at: now, limit: 2)
+        }
+        let fallback = display([artist]).tracks[0]
+        precondition(fallback.title == "Artist" && fallback.artist == nil && fallback.coverURL == nil)
+        precondition(display([empty]).tracks.isEmpty && display([empty]).other.first?.symbol == "music.note")
+        for playerName in ["Apple Music", "YouTube Music", "LINE MUSIC", "MusicBee", "Cider", "TIDAL", "foobar2000"] {
+            let playing = Presence.Game(type: 0, name: playerName, details: "Track", state: "Artist", timestamps: nil)
+            let pair = display([status, playing, game])
+            precondition(pair.games.map(\.name) == ["Game"] && pair.tracks.first?.summary == "Track · Artist")
+            precondition(pair.other.isEmpty)
+        }
+        let rhythm = Presence.Game(type: 0, name: "Music Game", details: "Song", state: "Score", timestamps: nil)
+        precondition(display([rhythm]).games.count == 1)
         func label(_ items: [Presence.Game], spotify: Bool = false, offline: Bool = false) -> String? {
             let example = Presence(discord_user: p.discord_user, discord_status: offline ? "offline" : "online",
                                    activities: items,

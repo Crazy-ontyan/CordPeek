@@ -297,7 +297,7 @@ struct ActivityWidget: Widget {
             ActivityContent(entry: $0)
         }
         .configurationDisplayName("Activity")
-        .description("Games and Spotify via CordPeek Bot or Lanyard")
+        .description("Games and music via CordPeek Bot or Lanyard")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }
