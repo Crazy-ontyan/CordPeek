@@ -29,9 +29,9 @@ When sync is off, a source pasted together with the ID takes priority. Without e
 
 [実装 / Implementation](../Shared/Activity.swift) · [Lanyard API](https://github.com/Phineas/lanyard#api-docs)
 
-HTTP 200 で返す最小構成の例です。IDはリクエストと同じ文字列を使います。ゲームとSpotifyの開始・終了時刻はUnixミリ秒です。
+HTTP 200 で返す最小構成の例です。IDはリクエストと同じ文字列を使います。ゲームと音楽の開始・終了時刻はUnixミリ秒です。
 
-Example of a minimal HTTP 200 response. Return the requested ID as a string. Use Unix milliseconds for game and Spotify timestamps.
+Example of a minimal HTTP 200 response. Return the requested ID as a string. Use Unix milliseconds for game and music timestamps.
 
 ```json
 {
@@ -48,6 +48,10 @@ Example of a minimal HTTP 200 response. Return the requested ID as a string. Use
   }
 }
 ```
+
+音楽は `activities` に `type: 2`（Listening）で渡します。`name` はアプリ名、`details` は曲名、`state` はアーティスト名です。`assets.large_image` にDiscordの画像キー、`timestamps.start` と `timestamps.end` に再生時刻を指定できます。上の例の `spotify` と `listening_to_spotify` はそのままで構いません。
+
+For music, add an entry to `activities` with `type: 2` (Listening). Use `name` for the player, `details` for the title, and `state` for the artist. Optionally include a Discord image key in `assets.large_image` and playback times in `timestamps.start` and `timestamps.end`. For other players, keep the Spotify fields as shown above.
 
 | HTTP | 表示 | Meaning |
 | --- | --- | --- |

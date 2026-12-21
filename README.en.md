@@ -25,11 +25,12 @@ An unofficial iPhone widget for public Discord activity and server information.
 
 | Size | Activity | Servers |
 | --- | --- | --- |
-| Small | One person’s game, elapsed time, and Spotify track | One banner or online counts for two servers |
+| Small | One person’s game, elapsed time, and current track | One banner or online counts for two servers |
 | Medium | Game details, album art, artist, and playback progress | Up to three members with names and a game, track, or online status |
 | Large | Up to four favorites in one list | The same details for up to five members, with a name filter |
 
 - Home shows all current activities. Activity widgets show up to two per person, prioritizing games, music, then statuses. Artwork, details, and elapsed time depend on what’s shared.
+- Home and Activity widgets show tracks from any player sharing a Listening activity on Discord. The title and artist appear with cover art when available and a progress bar when the player shares both start and end times. CordPeek also recognizes selected players such as Apple Music and YouTube Music when they share tracks as Playing.
 - With the bot connected, medium and large Servers widgets show one detail per member in order of priority — game, music, then online status. For music shared on Discord by Spotify, BitChord, or another player, the widget shows the track title or, if missing, the artist. Long titles end in an ellipsis. Custom statuses stay hidden.
 - With the bot connected, search all members in Servers, including offline users. Bots appear separately. Long names end in an ellipsis to leave room for status and activity.
 - The bot supplies server icons and banners. The Servers tab and widgets show static banners. Missing banners use a solid color. Missing icons use initials.
@@ -56,13 +57,13 @@ Captured with Build 12 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.8.0 · Build 13](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50793272133)** · [SHA-256](docs/build-13.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/e18b2b811e7419e4d0fad732d3ad201a8e10e122)
+**[v0.8.1 · Build 14](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50798638206)** · [SHA-256](docs/build-14.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/1e5227e74b2cc7f8e360371685374ce60b1b3f62)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 13 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 14 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 13 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 14 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -98,7 +99,7 @@ Long press a widget and choose **Edit Widget**.
 
 Turn on [Developer Mode in Discord](https://support.discord.com/hc/en-us/articles/206346498) to copy user and server IDs.
 
-#### Games and Spotify
+#### Games and music
 
 By default, CordPeek uses [Lanyard](https://github.com/Phineas/lanyard). Each person must already share their presence through that service. To use your own endpoint, read the [custom API guide](docs/custom-api.md#english) first.
 
