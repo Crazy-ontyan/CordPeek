@@ -1,0 +1,20 @@
+[Unit]
+Description=CordPeek private Cloudflare Tunnel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=tunnel-token:/etc/cordpeek/tunnel-token
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run --token-file %d/tunnel-token
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+CapabilityBoundingSet=
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

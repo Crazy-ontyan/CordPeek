@@ -1,10 +1,12 @@
 """Read-only Discord Gateway bridge. Publish loopback only over a private HTTPS network."""
 import asyncio
+import json
 import logging
 import os
 import re
 import secrets
 from dataclasses import dataclass
+from pathlib import Path
 
 import discord
 from aiohttp import web
@@ -167,10 +169,31 @@ class Gateway(discord.Client):
         self.wake_all()
 
 
-def api(client, settings, login):
+@dataclass(frozen=True)
+class Pairing:
+    origin: str
+    key: str
+
+    @classmethod
+    def load(cls):
+        directory = os.getenv("CREDENTIALS_DIRECTORY")
+        if not directory:
+            return None
+        path = Path(directory) / "cordpeek-pairing"
+        if not path.exists():
+            return None
+        data = json.loads(path.read_text())
+        if (not re.fullmatch(r"https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev", data["origin"])
+                or not re.fullmatch(r"[0-9a-f]{64}", data["key"])):
+            raise ValueError("Invalid CordPeek pairing")
+        return cls(data["origin"], data["key"])
+
+
+def api(client, settings, login, pairing=None, *, cloud=False):
     app = web.Application()
-    client.settings = settings
-    client.changes = {"users": Changes(), "guilds": Changes()}
+    if not cloud:
+        client.settings = settings
+        client.changes = {"users": Changes(), "guilds": Changes()}
 
     def reply(data, status=200, topic=None):
         headers = {"Cache-Control": "no-store"}
@@ -179,8 +202,16 @@ def api(client, settings, login):
         return web.json_response(data, status=status, headers=headers)
 
     async def get(request):
-        if request.path != "/health" and (not login or request.headers.get("Tailscale-User-Login") != login):
+        if cloud:
+            supplied = request.headers.get("Authorization", "").encode()
+            if not pairing or not secrets.compare_digest(supplied, ("Bearer " + pairing.key).encode()):
+                return reply({"error": "access_denied"}, 401)
+        elif request.path != "/health" and (not login or request.headers.get("Tailscale-User-Login") != login):
             return reply({"error": "access_denied"}, 403)
+        if request.path == "/v1/pair":
+            if cloud or not pairing or request.headers.get("X-CordPeek-Pair") != "1":
+                return reply({"error": "not_found"}, 404)
+            return reply({"origin": pairing.origin, "key": pairing.key})
         guild = client.get_guild(settings.guild)
         if not client.connected or not guild or guild.unavailable or not guild.me:
             return reply({"error": "gateway_or_guild_unavailable"}, 503)
@@ -204,6 +235,8 @@ def api(client, settings, login):
                 return reply({"success": True, "data": presence(member)}, topic="users")
         return reply({"error": "not_found"}, 404)
 
+    if not cloud:
+        app.router.add_post("/v1/pair", get)
     app.router.add_get("/health", get)
     app.router.add_get("/v1/config", get)
     app.router.add_get("/v1/changes/{topic:users|guilds}", get)
@@ -221,12 +254,20 @@ async def main():
         raise SystemExit("Missing TAILSCALE_LOGIN")
     intents = discord.Intents(guilds=True, members=True, presences=True, voice_states=True)
     async with Gateway(intents=intents, max_messages=None) as client:
-        runner = web.AppRunner(api(client, settings, login), access_log=None)
+        pairing = Pairing.load()
+        runner = web.AppRunner(api(client, settings, login, pairing), access_log=None)
+        public = None
         await runner.setup()
         try:
             await web.TCPSite(runner, "127.0.0.1", 8787).start()
+            if pairing:
+                public = web.AppRunner(api(client, settings, None, pairing, cloud=True), access_log=None)
+                await public.setup()
+                await web.TCPSite(public, "127.0.0.1", 8788).start()
             await client.start(token)
         finally:
+            if public:
+                await public.cleanup()
             await runner.cleanup()
 
 

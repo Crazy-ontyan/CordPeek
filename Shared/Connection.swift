@@ -33,11 +33,17 @@ struct BotConfig: Decodable {
 
     enum Failure: Error { case members, offline, incompatible }
 
-    static func check(_ base: URL) async throws -> BotConfig {
+    static func check(_ base: URL, route: CloudRoute? = nil) async throws -> BotConfig {
         let url = base.appendingPathComponent("config")
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.url == url else { throw Failure.incompatible }
+        var test = request
+        if let route {
+            guard let cloud = route.request(request) else { throw BotTransport.Failure.pairing }
+            test = cloud
+        }
+        // A connection test must actually reach the selected service.
+        let (data, http) = try await BotTransport.direct(test)
+        if http.statusCode == 401 || http.statusCode == 403 { throw BotTransport.Failure.unauthorized }
         if http.statusCode == 409 { throw Failure.members }
         if http.statusCode == 503 { throw Failure.offline }
         guard http.statusCode == 200, data.count < 16384,
@@ -89,8 +95,8 @@ enum LiveRefresh {
         }
         do {
             let request = URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-            let (data, response) = try await URLSession.shared.data(for: request)
-            if (response as? HTTPURLResponse)?.statusCode == 200,
+            let (data, response) = try await BotTransport.data(for: request)
+            if response.statusCode == 200,
                let change = try? JSONDecoder().decode(Change.self, from: data) {
                 if change.revision == revision { return false }
                 // Coalesce bursts of Discord events.

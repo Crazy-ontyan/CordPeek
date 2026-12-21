@@ -156,8 +156,8 @@ struct RosterActivity: Equatable {
     static func fetch(_ id: String, from base: URL) async -> Self? {
         let request = URLRequest(url: base.appendingPathComponent(id),
                                  cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == request.url,
+        guard let (data, response) = try? await BotTransport.data(for: request),
+              response.statusCode == 200,
               let payload = try? JSONDecoder().decode(Profile.Response.self, from: data),
               let presence = payload.data, presence.discord_user.id == id else { return nil }
         return select(presence, at: .now)
@@ -292,16 +292,16 @@ struct Peek {
         var request = URLRequest(url: endpoint, timeoutInterval: 8)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await BotTransport.data(for: request)
             let notice: Notice
-            switch (response as? HTTPURLResponse)?.statusCode {
+            switch response.statusCode {
             case 200:
                 let guild = try JSONDecoder().decode(Guild.self, from: data)
                 async let icon = thumbnail(guild.iconURL(for: dest.server))
                 async let banner = thumbnail(guild.bannerURL(for: dest.server), maxPixels: 768)
                 var item = make(guild, title: title, url: dest.url)
                 item.supportsFavorites = !source.isEmpty && guild.member_favorites == true
-                item.revision = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-CordPeek-Revision")
+                item.revision = response.value(forHTTPHeaderField: "X-CordPeek-Revision")
                 // Discord's public widget uses anonymized IDs. Match only the private roster.
                 item.favorites = item.supportsFavorites ? favorites : []
                 item.members = guild.roster(matching: "", favorites: item.favorites)

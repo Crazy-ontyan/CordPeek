@@ -81,19 +81,21 @@ enum WidgetStore {
         return groups.filter { seen.insert($0).inserted }
     }
 
-    static let file: URL? = {
+    static let container: (id: String, url: URL)? = {
         #if os(iOS)
         let bundle = Bundle.main
         let data = bundle.url(forResource: "embedded", withExtension: "mobileprovision")
             .flatMap { try? Data(contentsOf: $0) }
         for id in candidates(profile: data, bundleID: bundle.bundleIdentifier) {
             if let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) {
-                return dir.appendingPathComponent("widget-settings-v1.json")
+                return (id, dir)
             }
         }
         #endif
         return nil
     }()
+
+    static var file: URL? { container?.url.appendingPathComponent("widget-settings-v1.json") }
 
     static func read(from url: URL? = file) -> WidgetSettings? {
         guard let url, let data = try? Data(contentsOf: url) else { return nil }
@@ -167,8 +169,8 @@ extension WidgetSettings {
               let dest = Destination(first), dest.server != "@me", !shortcut,
               let url = Profile.endpoint(serverSource)?.appendingPathComponent(dest.server) else { return [] }
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
+        guard let (data, response) = try? await BotTransport.data(for: request),
+              response.statusCode == 200,
               let guild = try? JSONDecoder().decode(Guild.self, from: data),
               guild.member_favorites == true else { return [] }
         return Set(guild.members.filter { $0.online && $0.bot != true }.compactMap(\.id))

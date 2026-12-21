@@ -23,6 +23,7 @@ struct Check {
         let item = Peek.make(guild, title: "", url: dest.url)
         precondition(item.partial && item.channels.first?.name == "VC" && item.url == dest.url)
         try checkWidgetSharing()
+        try await checkCloud()
         checkRotation()
         var icons = guild
         precondition(icons.iconURL(for: id) == nil)
@@ -201,6 +202,43 @@ struct Check {
         let banner = Peek(name: guild.name, members: ordered)
         precondition(banner.summaryMembers.compactMap(\.id) == ["D", "B", "E"])
         precondition(!ordered.last!.starred(in: ["Bot"]))
+    }
+
+    static func checkCloud() async throws {
+        let base = BotConfig.base("https://device.example.ts.net")!
+        let key = String(repeating: "a", count: 64)
+        let route = CloudRoute(origin: "https://bot.example.workers.dev", key: key)
+        let original = URLRequest(url: base.appendingPathComponent("guilds/123456789012345678"))
+        let cloud = route.request(original)!
+        precondition(cloud.url?.host == "bot.example.workers.dev")
+        precondition(cloud.value(forHTTPHeaderField: "Authorization") == "Bearer " + key)
+        precondition(route.request(URLRequest(url: base.appendingPathComponent("pair"))) == nil)
+        let revision = String(repeating: "a", count: 24)
+        let changes = LiveRefresh.url(base.appendingPathComponent("users").absoluteString, after: revision)!
+        precondition(route.request(URLRequest(url: changes))?.url?.query == "after=" + revision)
+        for host in ["example.org", "api.lanyard.rest", "example.ts.net.attacker.org", "discord.com"] {
+            precondition(route.request(URLRequest(url: URL(string: "https://\(host)/v1/config")!)) == nil)
+        }
+        for origin in ["http://bot.example.workers.dev", "https://bot.example.workers.dev.other.org",
+                       "https://bot.example.workers.dev/path", "https://user@bot.example.workers.dev"] {
+            precondition(CloudRoute(origin: origin, key: key).request(original) == nil)
+        }
+        for status in [200, 401, 429, 502, -1] {
+            var calls = 0
+            _ = try await BotTransport.send(original, route: route) { request in
+                calls += 1
+                if calls == 1 {
+                    precondition(request.url == cloud.url)
+                    if status == -1 { throw URLError(.cannotConnectToHost) }
+                } else {
+                    precondition(request.url == original.url)
+                    precondition(request.value(forHTTPHeaderField: "Authorization") == nil)
+                }
+                let code = calls == 1 ? status : 200
+                return (Data(), HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!)
+            }
+            precondition(calls == ([200, 401].contains(status) ? 1 : 2))
+        }
     }
 
     static func checkWidgetSharing() throws {

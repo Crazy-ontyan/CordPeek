@@ -4,9 +4,9 @@ from types import SimpleNamespace as Obj
 from copy import copy
 
 import discord
-from aiohttp.test_utils import AioHTTPTestCase
+from aiohttp.test_utils import AioHTTPTestCase, TestClient, TestServer
 
-from cordpeek import Gateway, Settings, api, presence
+from cordpeek import Gateway, Pairing, Settings, api, presence
 
 GUILD = 123456789012345678
 USER = 234567890123456789
@@ -54,7 +54,25 @@ class TestBot(AioHTTPTestCase):
                     voice_channels=[room(1, True), room(2, False)],
                     members=self.members.values(), get_member=self.members.get)
         self.gateway = Obj(connected=True, get_guild=lambda key: guild if key == GUILD else None)
-        return api(self.gateway, Settings.parse(str(GUILD), str(USER)), "alice@example.org")
+        self.pair = Pairing("https://bot.example.workers.dev", "a" * 64)
+        return api(self.gateway, Settings.parse(str(GUILD), str(USER)), "alice@example.org", self.pair)
+
+    async def test_cloud_separation(self):
+        owner = {"Tailscale-User-Login": "alice@example.org", "X-CordPeek-Pair": "1"}
+        auth = {"Authorization": "Bearer " + self.pair.key}
+        self.assertEqual((await self.client.post("/v1/pair", headers=auth)).status, 403)
+        data = await (await self.client.post("/v1/pair", headers=owner)).json()
+        self.assertEqual(data["key"], self.pair.key)
+        cloud = api(self.gateway, self.gateway.settings, None, self.pair, cloud=True)
+        async with TestClient(TestServer(cloud)) as remote:
+            self.assertEqual((await remote.post("/v1/pair", headers=owner)).status, 404)
+            self.assertEqual((await remote.get("/v1/config", headers=owner)).status, 401)
+            self.assertEqual((await remote.get("/health")).status, 401)
+            response = await remote.get("/v1/config", headers=auth)
+            self.assertEqual(response.status, 200)
+            self.assertNotIn(self.pair.key, await response.text())
+            guild = await remote.get(f"/v1/guilds/{GUILD}", headers=auth)
+            self.assertEqual(guild.headers["X-CordPeek-Revision"], self.gateway.changes["guilds"].revision)
 
     async def get(self, path):
         return await self.client.get(path, headers={"Tailscale-User-Login": "alice@example.org"})

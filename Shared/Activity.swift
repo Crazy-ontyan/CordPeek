@@ -137,8 +137,8 @@ struct Profile {
         do {
             guard let url = endpoint(source)?.appendingPathComponent(id) else { return Profile(problem: .failed) }
             let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-            let (data, response) = try await URLSession.shared.data(for: request)
-            switch (response as? HTTPURLResponse)?.statusCode {
+            let (data, response) = try await BotTransport.data(for: request)
+            switch response.statusCode {
             case 404: return Profile(problem: source.isEmpty ? .unavailable : .missing)
             case 503: return Profile(problem: .disconnected)
             case 429: return Profile(problem: .limited)
@@ -158,7 +158,7 @@ struct Profile {
                 for await (url, image) in group { images[url] = image }
             }
             return await Profile(presence: p, image: avatar, gameImages: images, albumImage: cover,
-                                 revision: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-CordPeek-Revision"))
+                                 revision: response.value(forHTTPHeaderField: "X-CordPeek-Revision"))
         } catch { return Profile(problem: .failed) }
     }
 }
