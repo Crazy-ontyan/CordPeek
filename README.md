@@ -56,13 +56,13 @@ Build 12の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで
 
 **iOS 17以降のiPhone** に対応しています。配布IPAにはApp Groupsの指定を残すための仮署名が付いています。インストール時にご自身のAppleアカウントで再署名します。
 
-**[v0.8.1 · Build 14 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50798638206)** · [SHA-256](docs/build-14.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/1e5227e74b2cc7f8e360371685374ce60b1b3f62)
+**[v0.8.2 · Build 15 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50801300230)** · [SHA-256](docs/build-15.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/50454e79ae0e2300abfa83077cb1ea24f2af9b1f)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 14の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 15の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 14はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 15はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 
@@ -127,9 +127,9 @@ Build 14はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 
 登録したID、お気に入りの表示名とユーザー名、独自APIのURL、表示設定は端末に保存します。名前の選択画面にはアプリで取得済みの情報を使います。Discordのパスワード、ユーザートークン、Botトークンの入力は不要です。Lanyardで公開した情報は、ユーザーIDを知る第三者も取得できます。
 
-「サーバー」の中・大は、曲の終了時刻がわかる場合、その時刻に最後に取得したオンライン状態へ戻るよう表示を予約します。この切り替え自体はBotと通信しません。次の曲名は再取得後に表示されます。
+曲の終了時刻が届くと、終了の約3秒後を目安に次の曲を取得するようiOSにリクエストします。対象は「アクティビティ」の全サイズ（ランダム表示を含む）と「サーバー」の中・大です。複数人を表示しているときは、最初に終わる曲に合わせます。Bot接続時の通常の更新予定（約5分後）が先なら、そちらを優先します。
 
-Bot接続時は前回の取得から約5分後に再取得をリクエストします。[実際の更新時刻はiOSが決める](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)ため、表示の切り替えや再取得が遅れる場合があります。早く確認したい場合はウィジェットの更新ボタンをタップしてください。
+[実際の更新時刻はiOSが決める](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)ため、次の曲の表示が遅れることがあります。更新待ちの間、ほかに表示する情報がなければ、個人用ウィジェットは「前の曲」として曲名を残し、一覧はオンライン状態を表示します。すぐに確認したい場合はウィジェットの更新ボタンをタップしてください。
 
 アプリでホーム・サーバー・ウィジェットの各画面を開いている間は、BotがDiscordから変更を受け取ると表示中のデータを再取得します。アプリがバックグラウンドに移ると待機を終了します。標準の公開APIではアクティビティを約30秒、サーバーを約60秒ごとに更新します。ホームとサーバーは下に引いて手動更新もできます。
 

@@ -57,13 +57,13 @@ Captured with Build 12 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.8.1 · Build 14](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50798638206)** · [SHA-256](docs/build-14.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/1e5227e74b2cc7f8e360371685374ce60b1b3f62)
+**[v0.8.2 · Build 15](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50801300230)** · [SHA-256](docs/build-15.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/50454e79ae0e2300abfa83077cb1ea24f2af9b1f)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 14 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 15 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 14 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 15 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -128,9 +128,9 @@ Counts require Discord’s [public server widget](https://docs.discord.com/devel
 
 CordPeek stores IDs, favorites’ display names and usernames, your custom endpoint, and display preferences on the device. The widget picker uses names already loaded by the app. CordPeek doesn’t ask for your Discord password, user token, or bot token. Anyone who knows a user’s ID can query the information that person shares through Lanyard.
 
-When a track has an end time, medium and large Servers widgets schedule a switch back to the last known online status at that time. This change happens locally. The next track appears after the widget fetches fresh data.
+When the player shares a track’s end time, CordPeek requests a refresh about three seconds after it ends. This applies to all Activity widgets, including Shuffle Favorites, and to medium and large Servers widgets. Lists use the earliest track ending. An earlier regular refresh still takes priority, typically about five minutes after a bot fetch.
 
-Bot widgets request a refresh about five minutes after the last fetch. [iOS schedules widget updates](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date), so both the display change and the fetch may be delayed. Use the refresh button to request an earlier update.
+[iOS schedules widget updates](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date), so the next track may appear later. While waiting for fresh data, a single-person widget with no other activity labels the previous track “Last played.” Lists fall back to the last known online status. Tap the refresh button to request an earlier update.
 
 With the bot connected, the app listens for changes to the visible tab and refetches data when Discord sends an update. Listening stops when the app goes into the background. The public defaults use 30 seconds for activity and 60 seconds for servers. Pull down on Home or Servers to refresh manually.
 
