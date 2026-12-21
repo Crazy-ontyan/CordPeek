@@ -88,7 +88,9 @@ struct Provider: AppIntentTimelineProvider {
             next.date = date
             return next
         }
-        return Timeline(entries: [entry] + changes, policy: .after(entry.date.addingTimeInterval(delay)))
+        let reload = MusicReload.date(fetched: entry.date, regular: entry.date.addingTimeInterval(delay),
+                                      ends: entry.item.musicEnds)
+        return Timeline(entries: [entry] + changes, policy: .after(reload))
     }
 }
 
@@ -225,26 +227,31 @@ struct ActivityProvider: AppIntentTimelineProvider {
         let cycle = FavoriteRotation.cycle(favorites: settings.favorites, online: online,
                                            at: now, previous: previous)
         if let encoded = try? JSONEncoder().encode(cycle) { defaults.set(encoded, forKey: key) }
-        let order = cycle.upcoming(at: now)
+        let order = cycle.upcoming(at: now, count: FavoriteRotation.slots + 1)
         let ids = ActivityList.ids(order.joined(separator: ","))
         let batch = await ActivityList.loadFavorites(ids) { await Profile.fetch($0, source: settings.source) }
         let byID = Dictionary(uniqueKeysWithValues: zip(ids, batch.profiles))
         // Skip unavailable members if another favorite has a usable profile.
-        let valid = ids.filter { byID[$0]?.presence != nil }
-        let choices = valid.isEmpty ? ids : valid
         let fetched = Date()
+        let remaining = cycle.upcoming(at: fetched)
+        let valid = remaining.filter { byID[$0]?.presence != nil }
+        let choices = valid.isEmpty ? remaining : valid
+        let turn = cycle.nextSwitch(after: fetched)
         var timeline: [ActivityEntry] = []
+        var musicEnds: [Date] = []
         for i in 0..<FavoriteRotation.slots {
-            let date = fetched.addingTimeInterval(Double(i) * FavoriteRotation.interval)
+            let date = i == 0 ? fetched : turn.addingTimeInterval(Double(i - 1) * FavoriteRotation.interval)
             let profile = choices.isEmpty ? Profile(problem: .invalid) : (byID[choices[i % choices.count]] ?? Profile(problem: .failed))
             let entry = ActivityEntry(date: date, fetched: fetched, list: ActivityList(profiles: [profile]),
                                       language: settings.displayLanguage(language),
                                       privateSource: !settings.source.isEmpty, linked: true)
-            let end = i + 1 == FavoriteRotation.slots ? Date.distantFuture : date.addingTimeInterval(FavoriteRotation.interval)
+            let end = i + 1 == FavoriteRotation.slots ? Date.distantFuture : turn.addingTimeInterval(Double(i) * FavoriteRotation.interval)
+            musicEnds += entry.list.musicEnds.filter { (i == 0 || $0 > date) && $0 < end }
             timeline.append(contentsOf: entries(entry, until: end))
         }
-        let delay: TimeInterval = settings.source.isEmpty ? 900 : FavoriteRotation.interval
-        return Timeline(entries: timeline, policy: .after(fetched.addingTimeInterval(delay)))
+        let regular = settings.source.isEmpty ? fetched.addingTimeInterval(900) : turn
+        let reload = MusicReload.date(fetched: fetched, regular: regular, ends: musicEnds)
+        return Timeline(entries: timeline, policy: .after(reload))
     }
 
     func timeline(for configuration: Personal, in context: Context) async -> Timeline<ActivityEntry> {
@@ -254,7 +261,9 @@ struct ActivityProvider: AppIntentTimelineProvider {
         }
         let first = await snapshot(for: configuration, in: context)
         let delay: TimeInterval = first.privateSource ? 300 : 900
-        return Timeline(entries: entries(first), policy: .after(first.date.addingTimeInterval(delay)))
+        let reload = MusicReload.date(fetched: first.fetched, regular: first.fetched.addingTimeInterval(delay),
+                                      ends: first.list.musicEnds)
+        return Timeline(entries: entries(first), policy: .after(reload))
     }
 }
 

@@ -182,6 +182,10 @@ struct Peek {
     var faces: [Int: CGImage] = [:]
     var rowActivities: [Int: RosterActivity] = [:]
 
+    var musicEnds: [Date] {
+        rowActivities.values.compactMap { $0.kind == .music ? $0.end : nil }
+    }
+
     func rowActivity(_ index: Int, at date: Date) -> RosterActivity? {
         guard rows.indices.contains(index) else { return nil }
         if let game = RosterActivity.game(rows[index]) { return game }

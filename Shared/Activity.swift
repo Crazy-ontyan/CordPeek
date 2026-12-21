@@ -3,7 +3,7 @@ import ImageIO
 
 struct Presence: Decodable {
     struct User: Decodable { let id, username: String; let global_name, avatar: String? }
-    struct Times: Decodable {
+    struct Times: Decodable, Equatable {
         let start, end: Double?
         var begin: Date? { start.map { Date(timeIntervalSince1970: $0 / 1000) } }
         var finish: Date? { end.map { Date(timeIntervalSince1970: $0 / 1000) } }
@@ -87,7 +87,7 @@ struct Presence: Decodable {
             return url
         }
     }
-    struct NowPlaying {
+    struct NowPlaying: Equatable {
         let title: String
         let artist: String?
         let timestamps: Times
@@ -230,6 +230,18 @@ struct Profile {
     }
 }
 
+enum MusicReload {
+    // Allow the player to publish the new track before asking WidgetKit to fetch.
+    // If the provider still sends the old timestamp, request one further check.
+    static func date(fetched: Date, regular: Date, ends: [Date]) -> Date {
+        ends.reduce(regular) { next, end in
+            let first = end.addingTimeInterval(3)
+            let target = first > fetched ? first : end.addingTimeInterval(12)
+            return target > fetched ? min(next, target) : next
+        }
+    }
+}
+
 struct ActivityList {
     static let limit = 4
     let profiles: [Profile]
@@ -307,6 +319,21 @@ struct ActivityList {
                 }
             }
             return ActivityList(profiles: ordered)
+        }
+    }
+
+    func tracks(at date: Date) -> [[Presence.NowPlaying]] {
+        profiles.map { $0.presence?.display(at: date, limit: 2).tracks ?? [] }
+    }
+
+    // Use the original end times, including a just-expired song that may
+    // still be present in the response while Discord switches tracks.
+    var musicEnds: [Date] {
+        profiles.flatMap { profile -> [Date] in
+            guard let p = profile.presence else { return [] }
+            var ends = p.activities.filter(\.isMusic).compactMap { $0.timestamps?.finish }
+            if p.listening_to_spotify, let end = p.spotify?.timestamps.finish { ends.append(end) }
+            return ends
         }
     }
 

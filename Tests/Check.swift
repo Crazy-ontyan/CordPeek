@@ -42,6 +42,7 @@ struct Check {
         precondition(icons.bannerURL(for: id) == nil)
         precondition(statusText("dnd", .ja) == "取り込み中")
         precondition(statusText("idle", .en) == "Idle")
+        checkMusicReload()
         checkRosterPriority()
         try checkRosterMusic()
         let members = (0..<105).map { i in
@@ -338,6 +339,8 @@ struct Check {
         precondition(zip(plan, plan.dropFirst()).allSatisfy { $0.0 != $0.1 })
         let repeated = FavoriteRotation.cycle(favorites: ids, online: active, at: now.addingTimeInterval(60), previous: cycle)
         precondition(repeated.upcoming(at: now.addingTimeInterval(60)) == plan)
+        precondition(repeated.nextSwitch(after: now.addingTimeInterval(63)) == now.addingTimeInterval(300))
+        precondition(repeated.nextSwitch(after: now.addingTimeInterval(300)) == now.addingTimeInterval(600))
         precondition(cycle.upcoming(at: now.addingTimeInterval(300)).first == plan[1])
         let edited = FavoriteRotation.cycle(favorites: ["c"], online: [], at: now, previous: cycle)
         precondition(Set(edited.upcoming(at: now)) == ["c"])
@@ -345,6 +348,30 @@ struct Check {
         precondition(empty.upcoming(at: now).isEmpty)
         let next = FavoriteRotation.cycle(favorites: ids, online: active, at: now.addingTimeInterval(1200), previous: cycle)
         precondition(next.ids.first != plan[3])
+    }
+
+    static func checkMusicReload() {
+        let now = Date(timeIntervalSince1970: 1000)
+        let regular = now.addingTimeInterval(300)
+        let end = now.addingTimeInterval(50)
+        let first = end.addingTimeInterval(3)
+        let retry = end.addingTimeInterval(12)
+        precondition(MusicReload.date(fetched: now, regular: regular, ends: []) == regular)
+        precondition(MusicReload.date(fetched: now, regular: regular, ends: [regular, now.addingTimeInterval(-30)]) == regular)
+        precondition(MusicReload.date(fetched: now, regular: regular, ends: [regular, end, end]) == first)
+        precondition(MusicReload.date(fetched: first, regular: regular, ends: [end]) == retry)
+        precondition(MusicReload.date(fetched: retry, regular: regular, ends: [end]) == regular)
+        let sample = Profile.sample.presence!
+        let song = Presence.Track(song: "Song", artist: "A", timestamps: .init(start: nil, end: 1050000))
+        let game = Presence.Game(type: 0, name: "Game", details: nil, state: nil,
+                                 timestamps: .init(start: nil, end: 1020000))
+        let profile = Profile(presence: Presence(discord_user: sample.discord_user, discord_status: "online",
+                                                activities: [game], spotify: song, listening_to_spotify: true))
+        let list = ActivityList(profiles: [Profile(), profile])
+        precondition(list.musicEnds == [end])
+        precondition(list.changes(after: now) == [now.addingTimeInterval(20), end])
+        precondition(list.tracks(at: now) != list.tracks(at: end))
+        precondition(list.tracks(at: end) == [[], []])
     }
 
     static func checkRosterMusic() throws {
@@ -367,6 +394,7 @@ struct Check {
         precondition(track.timestamps.begin == now.addingTimeInterval(-20))
         let end = now.addingTimeInterval(30)
         precondition(track.timestamps.finish == end)
+        precondition(ActivityList(profiles: [Profile(presence: p)]).musicEnds == [end])
         precondition(ActivityList(profiles: [Profile(presence: p)]).changes(after: now) == [end])
         precondition(p.display(at: end).tracks.isEmpty && p.display(at: end).other.count == 1)
         let song = RosterActivity.select(p, at: now)!
@@ -421,6 +449,8 @@ struct Check {
         precondition(RosterActivity.lookups(members, limit: 3).map { $0.0 } == [0])
         precondition(RosterActivity.lookups(members, limit: 5).map { $0.0 } == [0, 3])
         var snapshot = Peek(name: "Guild", rows: members)
+        snapshot.rowActivities = [0: song, 2: RosterActivity(kind: .game, text: "Game", end: now.addingTimeInterval(1))]
+        precondition(snapshot.musicEnds == [end])
         snapshot.rowActivities = [0: song, 1: song, 2: song]
         precondition(snapshot.rowActivity(0, at: now) == song)
         precondition(snapshot.rowActivity(1, at: now) == nil)

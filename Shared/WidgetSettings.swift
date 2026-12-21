@@ -136,6 +136,12 @@ struct FavoriteRotation: Codable {
     let ids: [String]
     let start: Date
 
+    // A music refresh inside a slot must not extend the current turn.
+    func nextSwitch(after date: Date) -> Date {
+        let elapsed = max(0, date.timeIntervalSince(start))
+        return start.addingTimeInterval((floor(elapsed / Self.interval) + 1) * Self.interval)
+    }
+
     func upcoming(at date: Date, count: Int = slots) -> [String] {
         guard !ids.isEmpty, count > 0 else { return [] }
         let offset = max(0, Int(date.timeIntervalSince(start) / Self.interval))

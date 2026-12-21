@@ -56,8 +56,10 @@ final class Library: ObservableObject {
 
     private var widgetUpdates: [String: Date] = [:]
 
-    func notifyWidgets(_ kind: String) {
-        guard Date().timeIntervalSince(widgetUpdates[kind] ?? .distantPast) >= 30 else { return }
+    func notifyWidgets(_ kind: String, musicChanged: Bool = false) {
+        // An unrelated presence event, or a brief stop between songs, must
+        // not suppress the next track for the full 30-second cooldown.
+        guard musicChanged || Date().timeIntervalSince(widgetUpdates[kind] ?? .distantPast) >= 30 else { return }
         widgetUpdates[kind] = Date()
         WidgetCenter.shared.reloadTimelines(ofKind: kind)
     }
@@ -72,8 +74,12 @@ final class Library: ObservableObject {
         #endif
         let value = await ActivityList.loadFavorites(ActivityList.ids(ids)) { await Profile.fetch($0, source: source) }
         guard !Task.isCancelled, request == peopleRequest else { return }
+        let fetched = Date()
+        if !value.profiles.isEmpty, value.tracks(at: fetched) != people.tracks(at: updated ?? fetched) {
+            notifyWidgets("PeekActivity", musicChanged: true)
+        }
         people = value
-        updated = value.profiles.isEmpty ? nil : Date()
+        updated = value.profiles.isEmpty ? nil : fetched
     }
 
     func refreshServers(_ first: String, _ second: String, _ title: String, _ filter: String, _ shortcut: Bool, _ serverSource: String, favorites: Set<String>, automatic: Bool = false) async {
@@ -94,6 +100,10 @@ final class Library: ObservableObject {
             if request == serversRequest { lastSecondRefresh = Date() }
         }
         guard !Task.isCancelled, request == serversRequest else { return }
+        if let previous = servers.first, let next = results.first, next.notice == nil,
+           previous.rowActivities.filter({ $0.value.kind == .music }) != next.rowActivities.filter({ $0.value.kind == .music }) {
+            notifyWidgets("DiscordPeek", musicChanged: true)
+        }
         servers = results.filter { $0.notice != .setup }
         if !servers.indices.contains(current) { current = 0 }
     }
@@ -202,27 +212,31 @@ struct RootView: View {
         .tint(Ink.accents[accent])
         .task(id: peopleRevision) {
             guard phase == .active, selected == .home || selected == .widgets else { return }
+            var changed = false
             while !Task.isCancelled {
                 await library.refreshPeople(favorites, source)
                 if favorites.isEmpty || Task.isCancelled { return }
                 do {
-                    let changed = try await LiveRefresh.wait(source, after: library.people.revision,
-                                                             fallback: source.isEmpty ? 30 : 5)
                     if changed { library.notifyWidgets("PeekActivity") }
+                    changed = try await LiveRefresh.wait(source, after: library.people.revision,
+                                                         fallback: source.isEmpty ? 30 : 5,
+                                                         musicEnds: library.people.musicEnds)
                 } catch { return }
             }
         }
         .task(id: serverRevision) {
             guard phase == .active, selected == .servers || selected == .widgets else { return }
             var automatic = false
+            var changed = false
             while !Task.isCancelled {
                 await library.refreshServers(first, second, label, filter, shortcut, serverSource, favorites: Set(widgetSettings.favorites), automatic: automatic)
                 if first.isEmpty || shortcut || Task.isCancelled { return }
                 automatic = true
                 do {
-                    let changed = try await LiveRefresh.wait(serverSource, after: library.servers.first?.revision,
-                                                             fallback: serverSource.isEmpty ? 60 : 8)
                     if changed { library.notifyWidgets("DiscordPeek") }
+                    changed = try await LiveRefresh.wait(serverSource, after: library.servers.first?.revision,
+                                                         fallback: serverSource.isEmpty ? 60 : 8,
+                                                         musicEnds: library.servers.first?.musicEnds ?? [])
                 } catch { return }
             }
         }

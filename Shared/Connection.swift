@@ -88,11 +88,30 @@ enum LiveRefresh {
     }
 
     // Revisions travel with the data. A change during image loading is caught on the first poll.
-    static func wait(_ source: String, after revision: String?, fallback: Int) async throws -> Bool {
+    static func wait(_ source: String, after revision: String?, fallback: Int, musicEnds: [Date] = []) async throws -> Bool {
+        let now = Date()
         guard let revision, let target = url(source, after: revision) else {
-            try await Task.sleep(for: .seconds(fallback))
+            let deadline = MusicReload.date(fetched: now, regular: now.addingTimeInterval(Double(fallback)), ends: musicEnds)
+            try await Task.sleep(for: .seconds(deadline.timeIntervalSince(now)))
             return false
         }
+        let regular = now.addingTimeInterval(30)
+        let deadline = MusicReload.date(fetched: now, regular: regular, ends: musicEnds)
+        guard deadline < regular else { return try await poll(target, after: revision) }
+        // Cancel the long poll at the track boundary. A network timeout
+        // would trigger a second attempt over the backup route instead.
+        return try await withThrowingTaskGroup(of: Bool.self) { group in
+            group.addTask { try await poll(target, after: revision) }
+            group.addTask {
+                try await Task.sleep(for: .seconds(deadline.timeIntervalSince(now)))
+                return false
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? false
+        }
+    }
+
+    private static func poll(_ target: URL, after revision: String) async throws -> Bool {
         do {
             let request = URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
             let (data, response) = try await BotTransport.data(for: request)

@@ -88,7 +88,18 @@ struct ActivityCard: View {
                             .font(titleFont).lineLimit(visible.count == 1 ? 3 : 2)
                     }
                     if visible.count == 0 {
-                        Text(l("公開中のアクティビティなし", "No shared activity")).cordFont(.caption).lineLimit(2)
+                        if let last = p.display(at: fetched, limit: 2).tracks.last {
+                            HStack(spacing: compact ? 7 : 10) {
+                                artwork(profile.artwork(for: last), album: true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(l("前の曲", "Last played")).font(detailFont).opacity(0.75)
+                                    Text(last.title).font(titleFont).truncationMode(.tail)
+                                    if let artist = last.artist { Text(artist).font(detailFont).opacity(0.75) }
+                                }
+                            }
+                        } else {
+                            Text(l("公開中のアクティビティなし", "No shared activity")).cordFont(.caption).lineLimit(2)
+                        }
                     }
                 }.padding(.horizontal, inset).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
