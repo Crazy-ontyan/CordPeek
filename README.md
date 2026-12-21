@@ -56,13 +56,13 @@ Build 12の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで
 
 **iOS 17以降のiPhone** に対応しています。配布IPAにはApp Groupsの指定を残すための仮署名が付いています。インストール時にご自身のAppleアカウントで再署名します。
 
-**[v0.8.3 · Build 16 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50806494429)** · [SHA-256](docs/build-16.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/a4bf5da3f4d87a752033a81e0f6b4f3ce93d9439)
+**[v0.8.4 · Build 17 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50816634628)** · [SHA-256](docs/build-17.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/9c552f7f85cb409ae9ed12b813f8ec5b6200f11e)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 16の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 17の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 16はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 17はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 
@@ -137,7 +137,9 @@ Build 16はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 
 曲の終了時刻が届くと、終了の約3秒後を目安に次の曲を取得するようiOSにリクエストします。対象は「アクティビティ」の全サイズ（ランダム表示を含む）と「サーバー」の中・大です。複数人を表示しているときは、最初に終わる曲に合わせます。Bot接続時の通常の更新予定（約5分後）が先なら、そちらを優先します。
 
-[実際の更新時刻はiOSが決める](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)ため、次の曲の表示が遅れることがあります。更新待ちの間、ほかに表示する情報がなければ、個人用ウィジェットは「前の曲」として曲名を残し、一覧はオンライン状態を表示します。すぐに確認したい場合はウィジェットの更新ボタンをタップしてください。
+[実際の更新時刻はiOSが決める](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date)ため、次の曲の表示が遅れることがあります。更新待ちの間、ほかに表示する情報がなければ、個人用ウィジェットは「前の曲」として曲名を残し、一覧はオンライン状態を表示します。
+
+**右上の更新ボタン** を1回タップすると、設置した「アクティビティ」と「サーバー」の全ウィジェットに更新をリクエストします。サイズや表示する人が違っても、どのウィジェットからでもまとめて更新できます。
 
 アプリでホーム・サーバー・ウィジェットの各画面を開いている間は、BotがDiscordから変更を受け取ると表示中のデータを再取得します。アプリがバックグラウンドに移ると待機を終了します。標準の公開APIではアクティビティを約30秒、サーバーを約60秒ごとに更新します。ホームとサーバーは下に引いて手動更新もできます。
 

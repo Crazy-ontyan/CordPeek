@@ -57,13 +57,13 @@ Captured with Build 12 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.8.3 · Build 16](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50806494429)** · [SHA-256](docs/build-16.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/a4bf5da3f4d87a752033a81e0f6b4f3ce93d9439)
+**[v0.8.4 · Build 17](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50816634628)** · [SHA-256](docs/build-17.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/9c552f7f85cb409ae9ed12b813f8ec5b6200f11e)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 16 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 17 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 16 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 17 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -138,7 +138,9 @@ CordPeek stores IDs, favorites’ display names and usernames, your custom endpo
 
 When the player shares a track’s end time, CordPeek requests a refresh about three seconds after it ends. This applies to all Activity widgets, including Shuffle Favorites, and to medium and large Servers widgets. Lists use the earliest track ending. An earlier regular refresh still takes priority, typically about five minutes after a bot fetch.
 
-[iOS schedules widget updates](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date), so the next track may appear later. While waiting for fresh data, a single-person widget with no other activity labels the previous track “Last played.” Lists fall back to the last known online status. Tap the refresh button to request an earlier update.
+[iOS schedules widget updates](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date), so the next track may appear later. While waiting for fresh data, a single-person widget with no other activity labels the previous track “Last played.” Lists fall back to the last known online status.
+
+Tap the **refresh button** in the upper-right corner of any Activity or Servers widget to request an update for all widgets of both kinds, across all sizes and member selections.
 
 With the bot connected, the app listens for changes to the visible tab and refetches data when Discord sends an update. Listening stops when the app goes into the background. The public defaults use 30 seconds for activity and 60 seconds for servers. Pull down on Home or Servers to refresh manually.
 

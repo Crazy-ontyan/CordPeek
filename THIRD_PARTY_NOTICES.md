@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-only
 
 CordPeek is free software. You may redistribute and modify it under version 3 only of the GNU General Public License as published by the Free Software Foundation. It is distributed without any warranty, including the implied warranties of merchantability or fitness for a particular purpose. See the full [license](LICENSE).
 
-This applies to the original CordPeek source code, build scripts, documentation, and sample artwork in this repository, subject to the notices below. The source and build instructions for the ad hoc signed v0.8.3 Build 16 IPA are available at [commit a4bf5da](https://github.com/Crazy-ontyan/CordPeek/tree/a4bf5da3f4d87a752033a81e0f6b4f3ce93d9439).
+This applies to the original CordPeek source code, build scripts, documentation, and sample artwork in this repository, subject to the notices below. The source and build instructions for the ad hoc signed v0.8.4 Build 17 IPA are available at [commit 9c552f7](https://github.com/Crazy-ontyan/CordPeek/tree/9c552f7f85cb409ae9ed12b813f8ec5b6200f11e).
 
 ## Optional bot
 
