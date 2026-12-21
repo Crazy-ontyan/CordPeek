@@ -30,8 +30,8 @@ An unofficial iPhone widget for public Discord activity and server information.
 | Large | Up to four favorites in one list | The same details for up to five members, with a name filter |
 
 - Home shows all current activities. Activity widgets show up to two per person, prioritizing games, music, then statuses. Artwork, details, and elapsed time depend on what’s shared.
-- Home and Activity widgets show tracks from any player sharing a Listening activity on Discord. The title and artist appear with cover art when available and a progress bar when the player shares both start and end times. CordPeek also recognizes selected players such as Apple Music and YouTube Music when they share tracks as Playing.
-- With the bot connected, medium and large Servers widgets show one detail per member in order of priority — game, music, then online status. For music shared on Discord by Spotify, BitChord, or another player, the widget shows the track title or, if missing, the artist. Long titles end in an ellipsis. Custom statuses stay hidden.
+- Home and Activity widgets show track titles and artists shared on Discord by Spotify, Apple Music, YouTube Music, and other players. Cover art appears when available, and a progress bar appears when the player shares both start and end times. CordPeek supports all players that share tracks as Listening and selected players that share them as Playing.
+- With the bot connected, medium and large Servers widgets show one detail per member in order of priority — game, music, then online status. For music, the widget shows the track title or, if missing, the artist. Long titles end in an ellipsis. Custom statuses stay hidden.
 - With the bot connected, search all members in Servers, including offline users. Bots appear separately. Long names end in an ellipsis to leave room for status and activity.
 - The bot supplies server icons and banners. The Servers tab and widgets show static banners. Missing banners use a solid color. Missing icons use initials.
 - Favorites also support streaming, watching, listening, competing and custom statuses.
