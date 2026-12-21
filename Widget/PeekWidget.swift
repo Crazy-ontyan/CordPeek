@@ -2,27 +2,13 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-struct RefreshCordPeek: AppIntent {
-    static var title: LocalizedStringResource = "Refresh"
-    static var isDiscoverable: Bool { false }
-    @Parameter(title: "Activity") var activity: Bool
-
-    init() { activity = true }
-    init(activity: Bool) { self.activity = activity }
-
-    func perform() async throws -> some IntentResult {
-        WidgetCenter.shared.reloadTimelines(ofKind: (activity ? LiveWidgetKind.activity : .servers).rawValue)
-        return .result()
-    }
-}
-
-private func refreshButton(activity: Bool, l: DisplayLanguage) -> AnyView {
+private func refreshButton(l: DisplayLanguage) -> AnyView {
     AnyView(
-        Button(intent: RefreshCordPeek(activity: activity)) {
+        Button(intent: RefreshWidgetsIntent()) {
             Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .semibold))
                 .frame(width: 29, height: 29).background(.white.opacity(0.12), in: Circle())
         }.buttonStyle(.plain).foregroundStyle(.white)
-            .accessibilityLabel(l("更新", "Refresh"))
+            .accessibilityLabel(l("すべてのアクティビティとサーバーを更新", "Refresh all Activity and Servers widgets"))
     )
 }
 
@@ -98,7 +84,7 @@ struct PeekWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: LiveWidgetKind.servers.rawValue, intent: Options.self, provider: Provider()) { entry in
             Card(item: entry.item, second: entry.second, layout: entry.layout, l: entry.language,
-                 reload: entry.item.notice == .shortcut ? nil : refreshButton(activity: false, l: entry.language), date: entry.date)
+                 reload: entry.item.notice == .shortcut ? nil : refreshButton(l: entry.language), date: entry.date)
                 .containerBackground(for: .widget) { panel }
                 .widgetURL(entry.item.url)
         }
@@ -290,11 +276,11 @@ struct ActivityContent: View {
                 }.foregroundStyle(.white).padding()
             } else if family == .systemLarge {
                 ActivityListCard(list: entry.list, l: entry.language, date: entry.date, fetched: entry.fetched,
-                                 reload: refreshButton(activity: true, l: entry.language))
+                                 reload: refreshButton(l: entry.language))
             } else if let first = entry.list.profiles.first {
                 ActivityCard(profile: first, l: entry.language, date: entry.date,
                              fetched: entry.fetched, compact: family == .systemSmall,
-                             reload: refreshButton(activity: true, l: entry.language))
+                             reload: refreshButton(l: entry.language))
             }
         }.containerBackground(for: .widget) { panel }
     }

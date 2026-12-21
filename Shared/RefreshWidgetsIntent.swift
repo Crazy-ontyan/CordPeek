@@ -1,8 +1,8 @@
 import AppIntents
 import WidgetKit
 
-/// The widget providers read their own selections and fetch fresh data.
-/// Shortcuts needs neither a member ID nor access to the bot connection.
+/// Widget buttons and Shortcuts share this action. Each widget provider
+/// fetches its own selection when WidgetKit reloads its timeline.
 struct RefreshWidgetsIntent: AppIntent {
     static let title: LocalizedStringResource = "Refresh CordPeek Widgets"
     static let description = IntentDescription("Request an update for Activity and Servers widgets without opening CordPeek.")

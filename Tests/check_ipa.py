@@ -50,6 +50,10 @@ def check(ipa):
         refresh = actions.get("RefreshWidgetsIntent", {})
         if not refresh.get("isDiscoverable") or refresh.get("openAppWhenRun") is not False:
             raise ValueError("Expected a background refresh action available in Shortcuts")
+        widget_actions = json.loads(archive.read(widget + "Metadata.appintents/extract.actionsdata"))["actions"]
+        button = widget_actions.get("RefreshWidgetsIntent", {})
+        if button.get("openAppWhenRun") is not False or button.get("parameters") or "RefreshCordPeek" in widget_actions:
+            raise ValueError("Expected the shared refresh action without a widget-kind selector")
         title = refresh["title"]["key"]
         for lang in ("ja", "en"):
             strings = plistlib.loads(archive.read(app + lang + ".lproj/Localizable.strings"))
