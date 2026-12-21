@@ -57,13 +57,13 @@ Captured with Build 12 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.8.2 · Build 15](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50801300230)** · [SHA-256](docs/build-15.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/50454e79ae0e2300abfa83077cb1ea24f2af9b1f)
+**[v0.8.3 · Build 16](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50806494429)** · [SHA-256](docs/build-16.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/a4bf5da3f4d87a752033a81e0f6b4f3ce93d9439)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 15 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 16 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 15 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 16 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -94,6 +94,14 @@ Long press a widget and choose **Edit Widget**.
 - To use groups again, turn off **Choose individually**. Set **Position** to 1 for the first four favorites, 2 for the next four, and so on.
 - **Servers** defaults to the first server. Enable **Show Second Server** to switch, or **Two Servers** for both on the small widget.
 - To pin settings manually, turn off **Sync with App** and copy the value from **Pin manually** in CordPeek.
+
+### Refresh when you leave an app (iOS 27)
+
+1. In Shortcuts, create a shortcut and add **Refresh CordPeek Widgets**.
+2. In the editor, choose **Automation → App** and select the apps you want, such as Discord.
+3. Select only **Is Closed**, disable notifications and confirmation before running, then save.
+
+[Closing or switching away from a selected app](https://support.apple.com/guide/shortcuts/apde31e9638b/ios) requests an update for Activity and Servers without opening CordPeek. No push notifications or additional bot configuration are required. iOS decides when the widgets refresh.
 
 ### With public APIs
 

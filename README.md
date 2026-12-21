@@ -56,13 +56,13 @@ Build 12の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで
 
 **iOS 17以降のiPhone** に対応しています。配布IPAにはApp Groupsの指定を残すための仮署名が付いています。インストール時にご自身のAppleアカウントで再署名します。
 
-**[v0.8.2 · Build 15 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50801300230)** · [SHA-256](docs/build-15.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/50454e79ae0e2300abfa83077cb1ea24f2af9b1f)
+**[v0.8.3 · Build 16 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50806494429)** · [SHA-256](docs/build-16.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/a4bf5da3f4d87a752033a81e0f6b4f3ce93d9439)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 15の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 16の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 15はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 16はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 
@@ -93,6 +93,14 @@ Build 15はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 - 以前のグループ表示を使うには **個別に選ぶ** をオフにします。**表示位置** の「1」はお気に入りの1〜4人目、「2」は5〜8人目です。
 - **サーバー** は通常1件目を使います。2件目だけを見るには「2件目を表示」、小サイズで両方見るには「2件表示」をオンにします。
 - **手動で固定** したい場合は「アプリと自動連携」をオフにして、アプリの「手動で固定する」から設定をコピーしてください。
+
+### アプリを閉じたときに更新する（iOS 27）
+
+1. iPhoneの「ショートカット」で新しいショートカットを作成し、**CordPeekのウィジェットを更新** を追加します。
+2. 編集画面の **オートメーション → アプリ** で、Discordなど対象のアプリを選びます。
+3. **閉じている** だけを選び、通知と実行前の確認をオフにして保存します。
+
+[選んだアプリを閉じるか別のアプリに切り替える](https://support.apple.com/ja-jp/guide/shortcuts/apde31e9638b/ios)と、CordPeekを開かずに「アクティビティ」と「サーバー」の更新をリクエストします。プッシュ通知やBotの追加設定は不要です。表示が変わるタイミングはiOSが決めます。
 
 ### 公開APIを使う
 
