@@ -17,6 +17,8 @@
 
 "Custom API URL (optional)" = "自分のAPIのURL（任意）";
 "Refresh" = "更新";
+"Refresh CordPeek Widgets" = "CordPeekのウィジェットを更新";
+"Request an update for Activity and Servers widgets without opening CordPeek." = "CordPeekを開かずに「アクティビティ」と「サーバー」のウィジェットに更新をリクエストします。";
 "Sync with App" = "アプリと自動連携";
 "Favorite" = "お気に入り";
 "Favorite member" = "表示する人";

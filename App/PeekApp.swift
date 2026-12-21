@@ -54,14 +54,14 @@ final class Library: ObservableObject {
     private var lastSecondRefresh = Date.distantPast
     var server: Peek { servers.indices.contains(current) ? servers[current] : Peek(name: "Discord", notice: .setup) }
 
-    private var widgetUpdates: [String: Date] = [:]
+    private var widgetUpdates: [LiveWidgetKind: Date] = [:]
 
-    func notifyWidgets(_ kind: String, musicChanged: Bool = false) {
+    func notifyWidgets(_ kind: LiveWidgetKind, musicChanged: Bool = false) {
         // An unrelated presence event, or a brief stop between songs, must
         // not suppress the next track for the full 30-second cooldown.
         guard musicChanged || Date().timeIntervalSince(widgetUpdates[kind] ?? .distantPast) >= 30 else { return }
         widgetUpdates[kind] = Date()
-        WidgetCenter.shared.reloadTimelines(ofKind: kind)
+        WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue)
     }
 
     func refreshPeople(_ ids: String, _ source: String) async {
@@ -76,7 +76,7 @@ final class Library: ObservableObject {
         guard !Task.isCancelled, request == peopleRequest else { return }
         let fetched = Date()
         if !value.profiles.isEmpty, value.tracks(at: fetched) != people.tracks(at: updated ?? fetched) {
-            notifyWidgets("PeekActivity", musicChanged: true)
+            notifyWidgets(.activity, musicChanged: true)
         }
         people = value
         updated = value.profiles.isEmpty ? nil : fetched
@@ -102,7 +102,7 @@ final class Library: ObservableObject {
         guard !Task.isCancelled, request == serversRequest else { return }
         if let previous = servers.first, let next = results.first, next.notice == nil,
            previous.rowActivities.filter({ $0.value.kind == .music }) != next.rowActivities.filter({ $0.value.kind == .music }) {
-            notifyWidgets("DiscordPeek", musicChanged: true)
+            notifyWidgets(.servers, musicChanged: true)
         }
         servers = results.filter { $0.notice != .setup }
         if !servers.indices.contains(current) { current = 0 }
@@ -217,7 +217,7 @@ struct RootView: View {
                 await library.refreshPeople(favorites, source)
                 if favorites.isEmpty || Task.isCancelled { return }
                 do {
-                    if changed { library.notifyWidgets("PeekActivity") }
+                    if changed { library.notifyWidgets(.activity) }
                     changed = try await LiveRefresh.wait(source, after: library.people.revision,
                                                          fallback: source.isEmpty ? 30 : 5,
                                                          musicEnds: library.people.musicEnds)
@@ -233,7 +233,7 @@ struct RootView: View {
                 if first.isEmpty || shortcut || Task.isCancelled { return }
                 automatic = true
                 do {
-                    if changed { library.notifyWidgets("DiscordPeek") }
+                    if changed { library.notifyWidgets(.servers) }
                     changed = try await LiveRefresh.wait(serverSource, after: library.servers.first?.revision,
                                                          fallback: serverSource.isEmpty ? 60 : 8,
                                                          musicEnds: library.servers.first?.musicEnds ?? [])
@@ -247,8 +247,8 @@ struct RootView: View {
             serverRevision += 1
             if next == .active && !sharingAvailable { publishSettings(widgetSettings) }
             if next == .background {
-                if !favorites.isEmpty { library.notifyWidgets("PeekActivity") }
-                if !first.isEmpty && !shortcut { library.notifyWidgets("DiscordPeek") }
+                if !favorites.isEmpty { library.notifyWidgets(.activity) }
+                if !first.isEmpty && !shortcut { library.notifyWidgets(.servers) }
             }
         }
         .sheet(isPresented: $connecting) {

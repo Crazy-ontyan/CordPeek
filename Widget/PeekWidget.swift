@@ -11,7 +11,7 @@ struct RefreshCordPeek: AppIntent {
     init(activity: Bool) { self.activity = activity }
 
     func perform() async throws -> some IntentResult {
-        WidgetCenter.shared.reloadTimelines(ofKind: activity ? "PeekActivity" : "DiscordPeek")
+        WidgetCenter.shared.reloadTimelines(ofKind: (activity ? LiveWidgetKind.activity : .servers).rawValue)
         return .result()
     }
 }
@@ -96,7 +96,7 @@ struct Provider: AppIntentTimelineProvider {
 
 struct PeekWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "DiscordPeek", intent: Options.self, provider: Provider()) { entry in
+        AppIntentConfiguration(kind: LiveWidgetKind.servers.rawValue, intent: Options.self, provider: Provider()) { entry in
             Card(item: entry.item, second: entry.second, layout: entry.layout, l: entry.language,
                  reload: entry.item.notice == .shortcut ? nil : refreshButton(activity: false, l: entry.language), date: entry.date)
                 .containerBackground(for: .widget) { panel }
@@ -302,7 +302,7 @@ struct ActivityContent: View {
 
 struct ActivityWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "PeekActivity", intent: Personal.self, provider: ActivityProvider()) {
+        AppIntentConfiguration(kind: LiveWidgetKind.activity.rawValue, intent: Personal.self, provider: ActivityProvider()) {
             ActivityContent(entry: $0)
         }
         .configurationDisplayName("Activity")

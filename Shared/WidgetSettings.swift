@@ -1,5 +1,11 @@
 import Foundation
 
+// The Inbox preview has no network data to refresh.
+enum LiveWidgetKind: String, CaseIterable {
+    case activity = "PeekActivity"
+    case servers = "DiscordPeek"
+}
+
 struct FavoriteName: Codable, Equatable {
     let display: String
     let username: String?

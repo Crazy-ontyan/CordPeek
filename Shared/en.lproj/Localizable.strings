@@ -17,6 +17,8 @@
 
 "Custom API URL (optional)" = "Custom API URL (optional)";
 "Refresh" = "Refresh";
+"Refresh CordPeek Widgets" = "Refresh CordPeek Widgets";
+"Request an update for Activity and Servers widgets without opening CordPeek." = "Request an update for Activity and Servers widgets without opening CordPeek.";
 "Sync with App" = "Sync with App";
 "Favorite" = "Favorite";
 "Favorite member" = "Favorite member";

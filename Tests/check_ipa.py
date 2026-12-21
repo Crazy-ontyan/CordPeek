@@ -1,4 +1,5 @@
 """Check the packaged binaries and metadata after Xcode has applied target defaults."""
+import json
 import plistlib
 import sys
 from zipfile import ZipFile
@@ -44,6 +45,16 @@ def check(ipa):
 
         main = bundle(app)
         extension = bundle(widget)
+        # Shortcuts must discover the action in the host even if no widget is on screen.
+        actions = json.loads(archive.read(app + "Metadata.appintents/extract.actionsdata"))["actions"]
+        refresh = actions.get("RefreshWidgetsIntent", {})
+        if not refresh.get("isDiscoverable") or refresh.get("openAppWhenRun") is not False:
+            raise ValueError("Expected a background refresh action available in Shortcuts")
+        title = refresh["title"]["key"]
+        for lang in ("ja", "en"):
+            strings = plistlib.loads(archive.read(app + lang + ".lproj/Localizable.strings"))
+            if not strings.get(title):
+                raise ValueError(f"Missing {lang} Shortcuts action title")
         if not extension["CFBundleIdentifier"].startswith(main["CFBundleIdentifier"] + "."):
             raise ValueError("The widget must use the host bundle ID prefix")
         if extension["NSExtension"]["NSExtensionPointIdentifier"] != "com.apple.widgetkit-extension":

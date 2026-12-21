@@ -22,6 +22,7 @@ struct Check {
         let guild = try JSONDecoder().decode(Guild.self, from: Data(json.utf8))
         let item = Peek.make(guild, title: "", url: dest.url)
         precondition(item.partial && item.channels.first?.name == "VC" && item.url == dest.url)
+        precondition(LiveWidgetKind.allCases.map(\.rawValue) == ["PeekActivity", "DiscordPeek"])
         try checkWidgetSharing()
         try await checkCloud()
         checkRotation()
