@@ -55,13 +55,13 @@ Build 12の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで
 
 **iOS 17以降のiPhone** に対応しています。配布IPAにはApp Groupsの指定を残すための仮署名が付いています。インストール時にご自身のAppleアカウントで再署名します。
 
-**[v0.7.1 · Build 12 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50636929989)** · [SHA-256](docs/build-12.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/5945396909e6e5757b28daab71edf57adc628750)
+**[v0.8.0 · Build 13 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50793272133)** · [SHA-256](docs/build-13.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/e18b2b811e7419e4d0fad732d3ad201a8e10e122)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 12の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 13の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 12はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 13はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 
@@ -75,6 +75,12 @@ Build 12はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 2. **接続を確認 → 読み込んで保存** でサーバーを登録します。すでに同じBotを使っている場合、再接続は不要です。
 3. **サーバー → メンバー** で名前の横の **☆** をタップします。**ホーム** にアクティビティが表示されます。**★** をもう一度タップすると解除できます。追加・解除にユーザーIDの入力やBotの再起動は不要です。
 4. アップデート後はCordPeekを一度開きます。**ウィジェット** タブに **アプリと自動連携** が表示されたら、ホーム画面にウィジェットを追加します。お気に入りと取得先は自動で反映されます。
+
+#### Cloudflare経由でVPNなしで使う
+
+[Cloudflare側の準備](Worker/README.md) が済んだら、初回はiPhoneをTailscaleに接続します。**設定 → Botに接続** で既存の `.ts.net` のURLをそのまま使い、**Cloudflareを優先 → 接続を確認 → 読み込んで保存** の順に進みます。同じサーバーのお気に入りは引き継がれます。保存後はTailscaleを切断してホームを下に引くと動作を確認できます。
+
+アプリとウィジェットは専用キーを端末内の共有キーチェーンに保存します。CloudflareがHTTPS通信を処理し、メンバー情報やアクティビティが経由します。通信エラー、HTTP 429、サーバーエラーではTailscaleに再試行します。予備経路の利用にはiPhoneでTailscaleの接続が必要です。Tailscaleのみに戻す場合は、接続後に同じ画面でスイッチをオフにして再度確認・保存します。
 
 ### ウィジェットごとに表示を変える
 

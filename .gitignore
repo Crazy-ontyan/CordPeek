@@ -12,3 +12,7 @@ xcuserdata/
 __pycache__/
 .venv/
 *.pyc
+Worker/wrangler.jsonc
+Worker/.wrangler/
+Worker/.dev.vars*
+node_modules/

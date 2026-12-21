@@ -56,13 +56,13 @@ Captured with Build 12 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.7.1 · Build 12](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50636929989)** · [SHA-256](docs/build-12.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/5945396909e6e5757b28daab71edf57adc628750)
+**[v0.8.0 · Build 13](https://github.com/Crazy-ontyan/CordPeek/actions/runs/50793272133)** · [SHA-256](docs/build-13.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/e18b2b811e7419e4d0fad732d3ad201a8e10e122)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 12 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 13 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 12 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 13 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -76,6 +76,12 @@ Follow the [bot setup guide](Bot/README.md#en) to connect Discord and Tailscale.
 2. Choose **Test Connection → Import and Save** to connect the server. Skip this if the bot is already connected.
 3. Open **Servers → Members** and tap **☆** beside a name to see their activity on **Home**. Tap **★** to remove them. No user ID entry or bot restart is needed.
 4. Open CordPeek once after updating. Check for **Linked to the app** in **Widgets**, then add the widget to your Home Screen. Favorites and sources sync automatically.
+
+#### Optional Cloudflare connection
+
+After [setting up the Worker](Worker/README.md), connect Tailscale on your iPhone for initial pairing. Open **Settings → Connect Bot**, keep the existing `.ts.net` URL, and enable **Prefer Cloudflare**. Tap **Test Connection → Import and Save**. Your favorites for the same server stay in place. Disconnect Tailscale and pull down on Home to verify the new route.
+
+The app and widget share a device-only Keychain item. Cloudflare terminates HTTPS and handles requests containing member and activity data. Network failures, HTTP 429 and server errors retry through Tailscale when it is connected. To return to Tailscale only, connect it, turn off the switch, test and save again.
 
 ### Customize each widget
 
