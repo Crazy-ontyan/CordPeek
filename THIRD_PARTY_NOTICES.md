@@ -8,11 +8,11 @@ SPDX-License-Identifier: GPL-3.0-only
 
 CordPeek is free software. You may redistribute and modify it under version 3 only of the GNU General Public License as published by the Free Software Foundation. It is distributed without any warranty, including the implied warranties of merchantability or fitness for a particular purpose. See the full [license](LICENSE).
 
-This applies to the original CordPeek source code, build scripts, documentation, and sample artwork in this repository, subject to the notices below. The source and build instructions for the ad hoc signed v0.8.6 Build 19 IPA are available at [commit fd072a2](https://github.com/Crazy-ontyan/CordPeek/tree/fd072a2056fb925fdff0e23e5743a7f169c48b8c).
+This applies to the original CordPeek source code, build scripts, documentation, and sample artwork in this repository, subject to the notices below. The source and build instructions for the ad hoc signed v0.10.0 Build 23 IPA are available at [commit 9605f24](https://github.com/Crazy-ontyan/CordPeek/tree/9605f244ae7d907faee211d408b724c2b819db14).
 
 ## Optional bot
 
-The server installs [discord.py](https://github.com/Rapptz/discord.py) and [aiohttp](https://github.com/aio-libs/aiohttp) separately. Tailscale runs on the server and iPhone. Optional Cloudflare connectivity uses a hosted Worker and a separately installed [cloudflared](https://github.com/cloudflare/cloudflared) connector. These dependencies are not bundled in the IPA.
+The server installs [discord.py](https://github.com/Rapptz/discord.py) and [aiohttp](https://github.com/aio-libs/aiohttp) separately. Server services are deployed separately. These dependencies are not bundled in the IPA.
 
 ## External services and platform resources
 

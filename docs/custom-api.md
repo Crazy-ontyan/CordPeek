@@ -1,29 +1,16 @@
-# 独自APIの設定
+# 接続先とアクティビティAPI
 
 [English](#english) · [CordPeek](../README.md)
 
-CordPeekは標準で[Lanyard](https://github.com/Phineas/lanyard)にユーザーIDを送信します。自分で用意した互換APIを使う場合は、次の順番で設定します。同梱の[個人用Bot](../Bot/README.md)を使う場合は「Botに接続」から登録できます。
+アプリの **設定 → サーバーを追加** で管理者が発行した登録用URLかBotのHTTPS URLを登録します。[Botのセットアップ](../Bot/README.md) を参照してください。サーバーごとにお気に入りを設定できます。[Lanyard](https://github.com/Phineas/lanyard) のユーザーIDは「設定 → LanyardのユーザーIDを管理」に登録します。
 
-1. iPhoneから到達できるHTTPSのベースURLを用意します。例は `https://example.org/v1/users` です。
-2. アプリの **設定 → アクティビティ連携 → 取得先** にURLを保存します。お気に入りにIDがあると、保存直後から新しい取得先に送信されます。
-3. ウィジェットの **アプリと自動連携** をオンにすると、同じ取得先とお気に入りが反映されます。手動で固定する場合は、取得先のURLを先に入力します。
-
-> [!WARNING]
-> 自動連携ではアプリの設定を使います。手動設定でIDと取得先をまとめて貼り付けると、その取得先が優先されます。取得先が空欄の場合はLanyardを使います。ユーザー名・パスワード・クエリ・フラグメントをURLに含めることはできません。Botトークンはサーバーだけで管理してください。
-
-CordPeekはURLの末尾にユーザーIDを付けて `GET` します。認証ヘッダーは送りません。非公開データを扱う場合は、VPNなどで接続元を制限し、インターネット全体から読める状態にしないでください。この設定はアクティビティに適用されます。サーバー情報は別途設定したBotまたはDiscord、画像は各配信元から取得します。
+手動設定のアクティビティウィジェットで互換APIに接続する場合は「アプリと自動連携」をオフにし、取得先に `https://example.org/v1/users` の形式でHTTPS URLを指定してください。認証情報や招待コードはこの欄には入力しません。取得先が空欄の場合はLanyardを使います。
 
 <a id="english"></a>
 
 ## Custom activity API
 
-By default CordPeek sends Discord user IDs to [Lanyard](https://github.com/Phineas/lanyard). You can point it to a compatible service you operate. For the included [personal bot](../Bot/README.md#en), use Connect Bot instead.
-
-1. Set up an HTTPS base URL reachable from the iPhone, such as `https://example.org/v1/users`.
-2. In **Settings → Activity Connection → Source**, save the URL. Saved favorites are sent to the new endpoint immediately.
-3. Enable **Sync with App** in Edit Widget to follow the app’s source and favorites. For manual settings, enter the custom API URL before entering IDs.
-
-When sync is off, a source pasted together with the ID takes priority. Without either source, the widget uses Lanyard. Do not put credentials, query strings, fragments, or bot tokens in the URL. Keep bot credentials on your server. Requests have no authorization header, so restrict access to private data at the network layer, for example with a VPN. Server data comes from the bot or Discord. Images load directly from their providers.
+Use **Settings → Add Server** for the [bot](../Bot/README.md) registration URL. Manage Lanyard IDs separately. For a manual Activity widget, turn off Sync with App and enter an HTTPS endpoint such as `https://example.org/v1/users`. A source pasted together with an ID takes priority. An empty source uses Lanyard. Keep credentials and invitation links out of the manual widget fields.
 
 ## GET /v1/users/{id}
 

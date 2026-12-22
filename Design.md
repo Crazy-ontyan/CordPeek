@@ -8,7 +8,7 @@ iPhoneでの起動後すぐにお気に入りの人のゲームと曲を読め�
 
 1. 成果物の `CordPeek-native-previews` を展開する。
 2. ホーム、サーバー、ウィジェット、設定、ライトモードの画像を確認して `docs/screens/` に置く。通知や個人情報が写っていないことも確認する。
-3. `cover-ja.png` と `cover-en.png` は `docs/` に置く。これは [WidgetBoard.swift](Tools/Previews/WidgetBoard.swift) がウィジェット用のSwiftUIビューを並べた見本で、iOSのホーム画面を撮影したものではない。再生バーの描画と文字の見切れを確認する。
+3. `cover-ja.png`、`cover-en.png`、`channels-ja.png`、`channels-en.png` は `docs/` に置く。これは [WidgetBoard.swift](Tools/Previews/WidgetBoard.swift) がウィジェット用のSwiftUIビューを並べた見本で、iOSのホーム画面を撮影したものではない。再生バーの描画と文字の見切れを確認する。
 
 リポジトリ直下のHTML、PNG、MP4は初期のブラウザ版デザイン資料。READMEにはシミュレータで生成した画像を使う。
 
