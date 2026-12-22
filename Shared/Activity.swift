@@ -230,6 +230,8 @@ struct Presence: Decodable {
 struct Profile {
     struct Response: Decodable { let data: Presence? }
     var presence: Presence? = nil
+    // Preserve the request identity even if the member has since left the server.
+    var requestedID: String? = nil
     var image: AvatarImages? = nil
     var banner: CGImage? = nil
     var artworkImages: [URL: CGImage] = [:]
@@ -379,6 +381,7 @@ struct ActivityList {
             var ordered = Array(repeating: Profile(problem: .failed), count: users.count)
             for await (index, profile) in group {
                 ordered[index] = profile
+                ordered[index].requestedID = users[index]
                 if Task.isCancelled { group.cancelAll(); break }
                 if next < users.count {
                     let position = next

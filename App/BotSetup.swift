@@ -36,7 +36,9 @@ struct LanyardEditor: View {
                 }
                 if legacy {
                     Button(l("以前のAPIを削除", "Remove previous API"), role: .destructive) {
-                        book.legacyIDs = []; book.legacyAPI = ""; book.activity = ""; dismiss()
+                        book.legacyIDs = []; book.legacyAPI = ""
+                        if book.activity == "legacy" { book.activity = "" }
+                        dismiss()
                     }
                 }
             }.navigationTitle(legacy ? "API" : "Lanyard")
@@ -45,8 +47,7 @@ struct LanyardEditor: View {
                     ToolbarItem(placement: .cancellationAction) { Button(l("キャンセル", "Cancel")) { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(l("保存", "Save")) {
-                            book.activity = legacy ? "legacy" : ""
-                            book.setFavorites(entries, server: book.activity)
+                            book.setFavorites(entries, server: legacy ? "legacy" : "")
                             dismiss()
                         }.disabled(!entries.allSatisfy(Profile.validID))
                     }
@@ -114,6 +115,7 @@ struct BotSetup: View {
     @Binding var book: ServerBook
     var existing: ServerRecord?
     @State private var address = ""
+    @State private var redeemed: (url: String, route: CloudRoute)?
     @State private var title = ""
     @State private var filter = ""
     @State private var shortcut = false
@@ -123,9 +125,7 @@ struct BotSetup: View {
     @Environment(\.dismiss) private var dismiss
 
     private func store(_ record: ServerRecord) {
-        book.update(record)
-        book.selected = record.id
-        if record.bot { book.activity = record.id }
+        book.selectServer(record)
         dismiss()
     }
 
@@ -156,10 +156,28 @@ struct BotSetup: View {
                     if record.title.isEmpty { record.title = peek.name }
                 }
             } else if let link = Registration(address), link.base.host != "discord.com" {
-                if link.invite != nil { credential = try await BotTransport.enroll(link) }
+                let guildAPI = link.base.appendingPathComponent("guilds").absoluteString
+                if let existing, existing.guildAPI != guildAPI {
+                    error = l("別の接続先は新しいサーバーとして追加してください。", "Add a different connection as a new server.")
+                    return
+                }
+                if book.servers.contains(where: { $0.id != record.id && $0.guildAPI == guildAPI }) {
+                    error = l("登録済みです。サーバー管理から編集してください。", "Already registered. Edit it in Manage Servers.")
+                    return
+                }
+                if link.invite != nil {
+                    // A retry after a config timeout must not redeem the same single-use URL twice.
+                    if let redeemed, redeemed.url == address {
+                        credential = redeemed.route
+                    } else {
+                        let route = try await BotTransport.enroll(link)
+                        redeemed = (address, route)
+                        credential = route
+                    }
+                }
                 let config = try await BotConfig.check(link.base, route: credential ?? CloudKeychain.read(link.base))
                 record.target = config.guild_id
-                record.guildAPI = link.base.appendingPathComponent("guilds").absoluteString
+                record.guildAPI = guildAPI
                 record.shortcut = false
                 if existing == nil { record.favorites = config.user_ids }
                 if record.title.isEmpty { record.title = config.name }
@@ -170,7 +188,7 @@ struct BotSetup: View {
             }
             try Task.checkCancellation()
             if let existing, existing.guild != record.guild || existing.bot != record.bot ||
-                (existing.bot && existing.displayURL != record.displayURL) {
+                (existing.bot && existing.base != record.base) {
                 error = l("別の接続先は新しいサーバーとして追加してください。", "Add a different connection as a new server.")
                 return
             }

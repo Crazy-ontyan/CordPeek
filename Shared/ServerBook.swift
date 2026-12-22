@@ -32,12 +32,20 @@ struct ServerRecord: Codable, Equatable, Identifiable {
         return CloudKeychain.read(base)?.origin ?? base.deletingLastPathComponent().absoluteString
     }
 
+    // Changes to the bot's permissions must not silently unsubscribe this device.
+    func channelChoices(_ available: [InboxChannel]?) -> [InboxChannel] {
+        let valid = available?.filter { Profile.validID($0.id) } ?? []
+        let ids = Set(valid.map(\.id))
+        return valid + subscriptions.filter { !ids.contains($0.id) }
+    }
+
     static func publicTarget(_ text: String) -> String? {
         let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = URL(string: raw), url.scheme == "https", url.host == "discord.com",
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil, url.port == nil else { return nil }
         if let dest = Destination(raw), dest.server != "@me" { return raw }
         let p = url.pathComponents
+        if p.count == 3, p[1] == "channels", Profile.validID(p[2]) { return p[2] }
         if p.count == 6, p[1] == "api", p[2] == "v10", p[3] == "guilds", p[5] == "widget.json", Profile.validID(p[4]) { return p[4] }
         return nil
     }
@@ -62,6 +70,15 @@ struct ServerBook: Codable, Equatable {
         if let index = servers.firstIndex(where: { $0.id == record.id }) { servers[index] = record }
         else { servers.append(record) }
     }
+    mutating func selectServer(_ record: ServerRecord) {
+        // Choose a default only for a new setup. Home has its own source picker.
+        if record.bot && activity.isEmpty && lanyard.isEmpty && !servers.contains(where: \.bot) {
+            activity = record.id
+        }
+        update(record)
+        selected = record.id
+    }
+
     mutating func remove(_ id: String) {
         servers.removeAll { $0.id == id }
         if selected == id { selected = servers.first?.id ?? "" }

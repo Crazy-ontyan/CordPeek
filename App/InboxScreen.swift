@@ -28,6 +28,10 @@ struct InboxScreen: View {
     @State private var loading = false
     @State private var generation = 0
     @State private var editing: ServerRecord?
+    private struct RefreshKey: Equatable {
+        let servers: [ServerRecord]
+        let phase: ScenePhase
+    }
     private var posts: [InboxPost] { unread ? feed.unread(read) : feed.posts }
 
     private func mark(_ list: [InboxPost]) {
@@ -102,10 +106,11 @@ struct InboxScreen: View {
                     }
                 }
                 .refreshable { await refresh() }
-                .task(id: book.servers) {
-                    feed = InboxFeed()
+                .onChange(of: book.servers) { _, _ in feed = InboxFeed() }
+                .task(id: RefreshKey(servers: book.servers, phase: phase)) {
+                    guard phase == .active else { return }
                     while !Task.isCancelled {
-                        if phase == .active { await refresh() }
+                        await refresh()
                         do { try await Task.sleep(for: .seconds(60)) } catch { return }
                     }
                 }
@@ -144,8 +149,9 @@ private struct InboxChannels: View {
                 Section {
                     if !error.isEmpty { Text(error).foregroundStyle(.secondary) }
                     if channels == nil && error.isEmpty { ProgressView() }
-                    ForEach(channels ?? record.subscriptions) { channel in
-                        Toggle("# " + channel.name, isOn: Binding(get: {
+                    ForEach(record.channelChoices(channels)) { channel in
+                        let unavailable = channels?.contains { $0.id == channel.id } == false
+                        Toggle("# " + channel.name + (unavailable ? l("（利用不可）", " (unavailable)") : ""), isOn: Binding(get: {
                             record.subscriptions.contains { $0.id == channel.id }
                         }, set: { enabled in
                             record.subscriptions.removeAll { $0.id == channel.id }
@@ -167,8 +173,9 @@ private struct InboxChannels: View {
                             error = l("利用可能なチャンネルがありません。Botの受信設定と権限を確認してください。",
                                       "No channels available. Check bot inbox settings and permissions.")
                         }
-                        let chosen = Set(record.subscriptions.map(\.id))
-                        record.subscriptions = valid.filter { chosen.contains($0.id) }
+                        record.subscriptions = record.subscriptions.map { saved in
+                            valid.first { $0.id == saved.id } ?? saved
+                        }
                         members = await record.load().members.filter { $0.bot == false && $0.id != nil }
                     } catch {
                         self.error = l("取得できません。接続を確認してください。", "Could not load channels. Check the connection.")

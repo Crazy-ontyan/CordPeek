@@ -159,6 +159,7 @@ struct Check {
             if uid == id { return Profile(problem: .missing) }
             return Profile(revision: uid)
         }
+        precondition(all.profiles.compactMap(\.requestedID) == starred)
         precondition(all.profiles.count == 9 && all.profiles.last?.problem == .missing)
         precondition(all.profiles.compactMap(\.revision) == Array(selected.dropLast()))
         let demo = ActivityList.sample
@@ -365,7 +366,19 @@ struct Check {
         let channel = InboxChannel(id: other, name: "general")
         var server = ServerRecord(target: other, title: "Another", guildAPI: "https://b.example.org/v1/guilds",
                                   favorites: [id], subscriptions: [channel], mentionID: user, mentionsOnly: true)
-        book.update(server)
+        var clean = ServerBook()
+        clean.selectServer(server)
+        precondition(clean.activity == server.id)
+        var independent = ServerBook(lanyard: [user])
+        independent.selectServer(server)
+        independent.selectServer(server)
+        precondition(independent.activity.isEmpty && independent.favorites == [user])
+        precondition(server.channelChoices(nil) == [channel] && server.channelChoices([]) == [channel])
+        let renamed = InboxChannel(id: other, name: "renamed")
+        precondition(server.channelChoices([renamed]) == [renamed])
+        precondition(ServerRecord.publicTarget("https://discord.com/channels/\(id)") == id)
+        book.selectServer(server)
+        precondition(book.selected == server.id && book.activity == initial)
         book.lanyard = [other]
         book.selected = server.id
         book.save(defaults)

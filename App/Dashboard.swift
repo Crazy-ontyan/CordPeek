@@ -112,7 +112,7 @@ struct HomeScreen: View {
                         LazyVStack(spacing: 12) {
                             ForEach(library.people.onlineFirst, id: \.offset) { index, profile in
                                 FriendActivity(profile: profile, index: index, date: timeline.date, l: l,
-                                               favoriteID: usesBot && favorites.indices.contains(index) ? favorites[index] : nil,
+                                               favoriteID: usesBot ? profile.requestedID : nil,
                                                favorites: $favorites)
                             }
                         }
