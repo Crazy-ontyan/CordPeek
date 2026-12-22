@@ -25,6 +25,7 @@ struct Check {
         precondition(LiveWidgetKind.allCases.map(\.rawValue) == ["PeekActivity", "DiscordPeek"])
         try checkWidgetSharing()
         try checkAvatars()
+        try checkProfileBanners()
         try await checkCloud()
         checkRotation()
         var icons = guild
@@ -221,6 +222,32 @@ struct Check {
         precondition(removed.avatarSource.decoration == nil)
         for asset in ["", "../other", "a_test?bad", "https://example.org", String(repeating: "a", count: 129)] {
             precondition(AvatarDecoration(asset: asset).url == nil)
+        }
+    }
+
+    static func checkProfileBanners() throws {
+        let id = "123456789012345678"
+        let guild = "234567890123456789"
+        let decoder = JSONDecoder()
+        let json = """
+        {"id":"\(id)", "username":"example", "banner":"a_hash", "banner_guild_id":null}
+        """
+        var user = try decoder.decode(Presence.User.self, from: Data(json.utf8))
+        precondition(user.bannerURL?.absoluteString == "https://cdn.discordapp.com/banners/\(id)/a_hash.png?size=1024")
+        user.banner_guild_id = guild
+        precondition(user.bannerURL?.absoluteString ==
+                     "https://cdn.discordapp.com/guilds/\(guild)/users/\(id)/banners/a_hash.png?size=1024")
+        user.banner_guild_id = "../bad"
+        precondition(user.bannerURL == nil)
+        user.banner_guild_id = nil
+        for invalid in ["", "/avatars", "..", "a?size=1", "a#b", String(repeating: "x", count: 129)] {
+            user.banner = invalid
+            precondition(user.bannerURL == nil)
+        }
+        for fields in ["", #","banner":null,"banner_guild_id":null"#] {
+            let plain = try decoder.decode(Presence.User.self,
+                from: Data("{\"id\":\"\(id)\",\"username\":\"plain\"\(fields)}".utf8))
+            precondition(plain.bannerURL == nil)
         }
     }
 

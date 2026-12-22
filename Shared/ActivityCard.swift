@@ -1,5 +1,34 @@
 import SwiftUI
 
+struct ProfileBanner: View {
+    let image: CGImage
+
+    var body: some View {
+        Color.clear.overlay {
+            Image(decorative: image, scale: 1).resizable().scaledToFill()
+        }.clipped().accessibilityHidden(true).allowsHitTesting(false)
+    }
+}
+
+private struct ActivityBackground: View {
+    let profile: Profile
+    var row = false
+
+    var body: some View {
+        let base = row ? surface : panel
+        base.overlay {
+            if let banner = profile.banner {
+                ProfileBanner(image: banner)
+                    .overlay {
+                        LinearGradient(colors: [.black.opacity(0.38), .black.opacity(row ? 0.78 : 0.65),
+                                                .black.opacity(row ? 0.68 : 0.56)],
+                                       startPoint: .leading, endPoint: .trailing)
+                    }
+            }
+        }
+    }
+}
+
 struct ActivityCard: View {
     let profile: Profile
     let l: DisplayLanguage
@@ -77,7 +106,8 @@ struct ActivityCard: View {
                     if profile.demo { Text(l("見本", "Demo")).cordFont(.caption2) }
                     else if !compact || reload == nil { Text(fetched, style: .time).cordFont(.caption2).opacity(0.7) }
                     if let reload { reload }
-                }.padding(.horizontal, inset).padding(.vertical, 7).background(panel)
+                }.padding(.horizontal, inset).padding(.vertical, 7)
+                    .background(ActivityBackground(profile: profile))
                 let visible = p.display(at: date, limit: 2)
                 VStack(alignment: .leading, spacing: compact ? 8 : 9) {
                     ForEach(visible.games.indices, id: \.self) { i in gameRow(visible.games[i]) }
@@ -167,6 +197,7 @@ struct ActivityListCard: View {
                 person(visible[i].element, index: visible[i].offset)
                     .padding(.horizontal, 14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .background(ActivityBackground(profile: visible[i].element, row: true))
             }
         }
         .lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white).background(surface)

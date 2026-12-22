@@ -7,6 +7,22 @@ struct Presence: Decodable {
         let global_name, avatar: String?
         var avatar_url: String? = nil
         var avatar_decoration_data: AvatarDecoration? = nil
+        var banner: String? = nil
+        var banner_guild_id: String? = nil
+
+        var bannerURL: URL? {
+            guard Profile.validID(id), let banner, (1...128).contains(banner.utf8.count),
+                  banner.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") })
+            else { return nil }
+            let folder: String
+            if let guild = banner_guild_id {
+                guard Profile.validID(guild) else { return nil }
+                folder = "guilds/\(guild)/users/\(id)/banners"
+            } else {
+                folder = "banners/\(id)"
+            }
+            return URL(string: "https://cdn.discordapp.com/\(folder)/\(banner).png?size=1024")
+        }
 
         var avatarSource: AvatarSource {
             let url = avatar_url ?? avatar.map { "https://cdn.discordapp.com/avatars/\(id)/\($0).png?size=128" }
@@ -174,6 +190,7 @@ struct Profile {
     struct Response: Decodable { let data: Presence? }
     var presence: Presence? = nil
     var image: AvatarImages? = nil
+    var banner: CGImage? = nil
     var artworkImages: [URL: CGImage] = [:]
     func artwork(for game: Presence.Game) -> CGImage? {
         game.artworkURL.flatMap { artworkImages[$0] }
@@ -228,12 +245,13 @@ struct Profile {
             let urls = Set(visible.games.prefix(2).compactMap(\.artworkURL)
                          + visible.tracks.prefix(2).compactMap(\.coverURL))
             async let avatar = p.discord_user.avatarSource.load()
+            async let banner = Peek.thumbnail(p.discord_user.bannerURL, maxPixels: 640)
             var images: [URL: CGImage] = [:]
             await withTaskGroup(of: (URL, CGImage?).self) { group in
                 for url in urls { group.addTask { (url, await Peek.thumbnail(url)) } }
                 for await (url, image) in group { images[url] = image }
             }
-            return await Profile(presence: p, image: avatar, artworkImages: images,
+            return await Profile(presence: p, image: avatar, banner: banner, artworkImages: images,
                                  revision: response.value(forHTTPHeaderField: "X-CordPeek-Revision"))
         } catch { return Profile(problem: .failed) }
     }

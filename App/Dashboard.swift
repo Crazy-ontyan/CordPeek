@@ -132,8 +132,17 @@ private struct FriendActivity: View {
         let visible = p?.display(at: date) ?? Presence.Display()
         let extra = visible.other
         VStack(alignment: .leading, spacing: 10) {
+            if let banner = profile.banner {
+                ProfileBanner(image: banner)
+                    .aspectRatio(3.2, contentMode: .fit)
+                    .padding(.horizontal, -15).padding(.top, -15)
+            }
             HStack(spacing: 10) {
-                Avatar(index: index, photo: profile.image, demo: profile.demo, status: p?.discord_status ?? "", side: 32)
+                Avatar(index: index, photo: profile.image, demo: profile.demo,
+                       status: p?.discord_status ?? "", side: profile.banner == nil ? 32 : 54)
+                    .background(Ink.cell, in: Circle().inset(by: -3))
+                    .offset(y: profile.banner == nil ? 0 : -18)
+                    .frame(height: profile.banner == nil ? 32 : 42)
                 Text(p?.discord_user.global_name ?? p?.discord_user.username ?? l("ユーザー \(index + 1)", "User \(index + 1)")).cordFont(.headline)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
@@ -197,7 +206,7 @@ private struct FriendActivity: View {
                         profile.problem?.title(l) ?? l("公開中のアクティビティなし", "No shared activity"))
                     .cordFont(.subheadline).foregroundStyle(Ink.quiet)
             }
-        }.padding(15).background(Ink.cell, in: RoundedRectangle(cornerRadius: 19))
+        }.padding(15).background(Ink.cell).clipShape(RoundedRectangle(cornerRadius: 19))
     }
 }
 
