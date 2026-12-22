@@ -11,14 +11,14 @@
 "Activity" = "アクティビティ";
 "Discord IDs (large: up to 4, comma-separated)" = "Discord ID（大はカンマ区切りで4人まで）";
 "Games and music via CordPeek Bot or Lanyard" = "CordPeek BotまたはLanyardのゲームと音楽";
-"Inbox demo" = "受信箱の見本";
+"Inbox" = "受信箱";
 "日本語" = "日本語";
 "English" = "English";
 
 "Custom API URL (optional)" = "自分のAPIのURL（任意）";
 "Refresh" = "更新";
 "Refresh CordPeek Widgets" = "CordPeekのウィジェットを更新";
-"Request an update for Activity and Servers widgets without opening CordPeek." = "CordPeekを開かずに「アクティビティ」と「サーバー」のウィジェットに更新をリクエストします。";
+"Refresh all CordPeek widgets without opening the app." = "CordPeekを開かずにすべてのウィジェットに更新をリクエストします。";
 "Sync with App" = "アプリと自動連携";
 "Favorite" = "お気に入り";
 "Favorite member" = "表示する人";
@@ -53,3 +53,11 @@
 "Voice" = "通話";
 "Members in voice channels" = "通話中のメンバーを表示";
 "Voice channel ID (optional)" = "ボイスチャンネルID（任意）";
+"Mark as read" = "既読にする";
+"Server" = "サーバー";
+"Select another server" = "サーバーを選び直す";
+"Message previews" = "メッセージのプレビュー";
+"Posts from selected channels" = "選んだチャンネルの投稿";
+"Second server" = "2件目のサーバー";
+"Activity source" = "アクティビティの取得先";
+"Lanyard" = "Lanyard";

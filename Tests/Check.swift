@@ -22,8 +22,9 @@ struct Check {
         let guild = try JSONDecoder().decode(Guild.self, from: Data(json.utf8))
         let item = Peek.make(guild, title: "", url: dest.url)
         precondition(item.partial && item.channels.first?.name == "VC" && item.url == dest.url)
-        precondition(LiveWidgetKind.allCases.map(\.rawValue) == ["PeekActivity", "DiscordPeek", "PeekVoice"])
+        precondition(LiveWidgetKind.allCases.map(\.rawValue) == ["PeekActivity", "DiscordPeek", "PeekVoice", "PeekInbox"])
         try checkWidgetSharing()
+        try checkSourcesAndInbox()
         try checkAvatars()
         try checkProfileBanners()
         let filter = ActivityFilter(" MINECRAFT, Spotify\nvisual studio code ")
@@ -323,6 +324,69 @@ struct Check {
             }
             precondition(calls == ([200, 401].contains(status) ? 1 : 2))
         }
+    }
+
+    static func checkSourcesAndInbox() throws {
+        let id = "123456789012345678", user = "234567890123456789", other = "345678901234567890"
+        let code = String(repeating: "b", count: 64)
+        let link = Registration("https://bot.example.org/#invite=" + code)!
+        precondition(link.invite == code && link.base.absoluteString == "https://bot.example.org/v1")
+        for invalid in ["http://example.org", "https://x:y@bot.example.org", "https://example.org/?key=a",
+                        "https://example.org/#invite=foo", "https://example.org/v1/users"] {
+            precondition(Registration(invalid) == nil)
+        }
+        let route = CloudRoute(origin: link.origin, key: code)
+        let url = link.base.appendingPathComponent("inbox").appendingPathComponent(other)
+        precondition(route.request(URLRequest(url: url))?.value(forHTTPHeaderField: "Authorization") == "Bearer " + code)
+        precondition(route.request(URLRequest(url: URL(string: "https://unrelated.org/v1/config")!)) == nil)
+        precondition(ServerRecord.publicTarget("https://discord.com/channels/\(id)/\(other)") != nil)
+        precondition(ServerRecord.publicTarget("https://discord.com.evil.org/channels/\(id)/\(other)") == nil)
+        let domain = "test." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        defaults.set(id, forKey: "target")
+        defaults.set(other, forKey: "second")
+        defaults.set(user, forKey: "groupIDs")
+        defaults.set("https://a.example.org/v1/users", forKey: "source")
+        defaults.set("https://a.example.org/v1/guilds", forKey: "serverSource")
+        var book = ServerBook.load(defaults)
+        precondition(book.servers.count == 2 && book.favorites == [user] && book.lanyard.isEmpty)
+        let initial = book.selected
+        let channel = InboxChannel(id: other, name: "general")
+        var server = ServerRecord(target: other, title: "Another", guildAPI: "https://b.example.org/v1/guilds",
+                                  favorites: [id], subscriptions: [channel], mentionID: user, mentionsOnly: true)
+        book.update(server)
+        book.lanyard = [other]
+        book.selected = server.id
+        book.save(defaults)
+        precondition(ServerBook.load(defaults) == book && book.servers.count == 3)
+        let shared = WidgetSettings(favorites: book.favorites, source: book.source, first: other, second: id,
+                                    serverSource: server.guildAPI, label: "", filter: "", shortcut: false,
+                                    language: "en", book: book)
+        precondition(shared.scope(nil)?.favorites == [id])
+        precondition(shared.scope(nil, forActivity: true)?.favorites == [user])
+        precondition(shared.scope("lanyard", forActivity: true)?.favorites == [other])
+        precondition(shared.scope(server.id, forActivity: true)?.source == "https://b.example.org/v1/users")
+        precondition(shared.scope("removed") == nil)
+        book.remove(initial)
+        precondition(book.favorites == [id] && book.lanyard == [other])
+        let raw = """
+        {"guild_id":"\(other)","channel_id":"\(other)","name":"general","posts":[
+         {"id":"\(user)","author":"A","text":"hello","timestamp":12,"attachment":false,"mentions":["\(user)"]},
+         {"id":"\(id)","author":"B","text":"","timestamp":10,"attachment":true,"mentions":[]}]}
+        """
+        let box = try JSONDecoder().decode(ChannelPosts.self, from: Data(raw.utf8))
+        precondition(box.entries(server: server, channel: channel)?.map(\.id) == [user])
+        precondition(box.entries(server: server, channel: InboxChannel(id: id, name: "x")) == nil)
+        server.mentionsOnly = false
+        let posts = box.entries(server: server, channel: channel)!
+        precondition(posts.count == 2 && posts[1].body(.en) == "Attachment")
+        precondition(posts[0].link.path == "/channels/\(other)/\(other)/\(user)")
+        ReadPosts.mark([user], in: defaults)
+        let feed = InboxFeed(posts: posts)
+        precondition(feed.unread(ReadPosts.ids(in: defaults)).map(\.id) == [id])
+        ReadPosts.mark([id], in: defaults)
+        precondition(feed.unread(ReadPosts.ids(in: defaults)).isEmpty)
     }
 
     static func checkWidgetSharing() throws {

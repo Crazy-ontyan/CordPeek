@@ -82,7 +82,18 @@ final class Library: ObservableObject {
         updated = value.profiles.isEmpty ? nil : fetched
     }
 
-    func refreshServers(_ first: String, _ second: String, _ title: String, _ filter: String, _ shortcut: Bool, _ serverSource: String, favorites: Set<String>, automatic: Bool = false) async {
+    func reset() {
+        peopleRequest += 1
+        serversRequest += 1
+        current = 0
+        people = ActivityList(profiles: [])
+        updated = nil
+        servers = []
+        loadingServers = false
+        loadingPeople = false
+    }
+
+    func refreshServers(_ book: ServerBook, pair: Bool = false) async {
         serversRequest += 1
         let request = serversRequest
         loadingServers = servers.isEmpty
@@ -90,33 +101,44 @@ final class Library: ObservableObject {
         #if targetEnvironment(simulator)
         if UserDefaults.standard.object(forKey: "previewTab") != nil { servers = [.rosterDemo, .second]; return }
         #endif
-        async let a = Peek.load(first, label: title, shortcut: shortcut, roster: true, filter: filter, source: serverSource, favorites: favorites)
-        let results: [Peek]
-        if automatic, servers.count == 2, Date().timeIntervalSince(lastSecondRefresh) < 60 {
-            results = [await a, servers[1]]
-        } else {
-            async let b = Peek.load(second, label: "", shortcut: shortcut, roster: true, filter: filter)
-            results = await [a, b]
-            if request == serversRequest { lastSecondRefresh = Date() }
+        guard let record = book.current else { servers = []; return }
+        let server = await record.load()
+        guard !Task.isCancelled, request == serversRequest else { return }
+        var results = [server]
+        if pair, let other = book.other {
+            if servers.count == 2 && Date().timeIntervalSince(lastSecondRefresh) < 60 {
+                results.append(servers[1])
+            } else {
+                results.append(await other.load())
+                lastSecondRefresh = Date()
+            }
         }
         guard !Task.isCancelled, request == serversRequest else { return }
-        if let previous = servers.first, let next = results.first, next.notice == nil,
-           previous.rowActivities.filter({ $0.value.kind == .music }) != next.rowActivities.filter({ $0.value.kind == .music }) {
-            notifyWidgets(.servers, musicChanged: true)
+        if let previous = servers.first, server.notice == nil {
+            if previous.rowActivities != server.rowActivities { notifyWidgets(.servers, musicChanged: true) }
+            if previous.voiceParticipants().map(\.id) != server.voiceParticipants().map(\.id) { notifyWidgets(.voice) }
         }
-        servers = results.filter { $0.notice != .setup }
+        servers = results
         if !servers.indices.contains(current) { current = 0 }
     }
 }
 
+extension ServerRecord {
+    func load() async -> Peek {
+        await Peek.load(target, label: title, shortcut: shortcut, roster: true, filter: filter,
+                        source: guildAPI, favorites: Set(favorites))
+    }
+}
+
 enum Editor: String, Identifiable {
-    case friends, servers, source
+    case friends, servers, add, inbox
     var id: String { rawValue }
     func title(_ l: DisplayLanguage) -> String {
         switch self {
         case .friends: return l("お気に入りを編集", "Edit Favorites")
-        case .servers: return l("サーバーを編集", "Edit Servers")
-        case .source: return l("アクティビティの取得先", "Activity Source")
+        case .servers: return l("サーバーを管理", "Manage Servers")
+        case .add: return l("サーバーを追加", "Add Server")
+        case .inbox: return l("受信箱", "Inbox")
         }
     }
 }
@@ -125,254 +147,146 @@ struct RootView: View {
     @StateObject private var library = Library()
     @AppStorage("language") private var language = DisplayLanguage.system
     @AppStorage("appTheme") private var theme = AppTheme.system
-    @AppStorage("excludedApps") private var excluded = ""
     @AppStorage("accent") private var accent = 0
-    @AppStorage("groupIDs") private var ids = ""
-    @AppStorage("user") private var user = ""
-    @AppStorage("target") private var first = ""
-    @AppStorage("second") private var second = ""
-    @AppStorage("label") private var label = ""
-    @AppStorage("filter") private var filter = ""
-    @AppStorage("shortcut") private var shortcut = false
-    @AppStorage("source") private var source = ""
-    @AppStorage("serverSource") private var serverSource = ""
+    @AppStorage("excludedApps") private var excluded = ""
     @Environment(\.scenePhase) private var phase
-    @State private var connecting = false
+    @State private var book = ServerBook.load()
+    @State private var selected = CordTab.home
     @State private var editor: Editor?
-    @State private var peopleRevision = 0
-    @State private var serverRevision = 0
-    private var favorites: String { ids.isEmpty ? user : ids }
+    @State private var revision = 0
     @State private var sharingAvailable = false
-    private var widgetSettings: WidgetSettings {
-        let ids = ActivityList.ids(favorites)
-        let server = library.servers.first
-        let members = usesBot && server?.supportsFavorites == true ? server?.members ?? [] : []
-        let names = FavoriteName.collect(favorites: ids, members: members, people: library.people)
-        return WidgetSettings(favorites: ids, source: source,
-                              first: first, second: second, serverSource: serverSource, label: label,
-                              filter: filter, shortcut: shortcut, language: language.rawValue,
-                              names: names.isEmpty ? nil : names, excluded: excluded)
-    }
+    private var l: DisplayLanguage { language }
+    private var favorites: String { book.favorites.joined(separator: ",") }
 
-    private func publishSettings(_ value: WidgetSettings) {
-        sharingAvailable = WidgetStore.save(value)
-        if sharingAvailable { WidgetCenter.shared.reloadAllTimelines() }
-    }
-
-    private var usesBot: Bool {
-        !first.isEmpty && !shortcut && BotConfig.linked(serverSource: serverSource, source: source)
-    }
-    private var favoriteIDs: Binding<[String]> {
-        Binding(get: { ActivityList.ids(favorites) }, set: { values in
-            ids = values.joined(separator: ",")
-            user = values.first ?? ""
-            library.people = ActivityList(profiles: [])
-            library.updated = nil
-            peopleRevision += 1
-            serverRevision += 1
-        })
+    private var snapshot: WidgetSettings {
+        let active = book.current
+        let names = book.provider?.names ?? (book.activity.isEmpty ? book.lanyardNames : [:])
+        return WidgetSettings(favorites: book.favorites, source: book.source, first: active?.target ?? "",
+            second: book.other?.target ?? "", serverSource: active?.guildAPI ?? "",
+            label: active?.title ?? "", filter: active?.filter ?? "", shortcut: active?.shortcut ?? false,
+            language: language.rawValue, names: names, excluded: excluded, book: book)
     }
 
     private func chooseFavorites() {
-        if usesBot {
-            library.current = 0
+        if let record = book.provider {
+            book.selected = record.id
             selected = .servers
         } else { editor = .friends }
     }
-    private var l: DisplayLanguage { language }
 
-    @State private var selected = CordTab.home
+    private func selection(_ id: String) -> Binding<[String]> {
+        Binding(get: { book.servers.first { $0.id == id }?.favorites ?? book.favorites },
+                set: { values in book.setFavorites(values, server: id) })
+    }
+
+    private func cacheNames() {
+        let people = library.people
+        if let i = book.servers.firstIndex(where: { $0.id == book.activity }) {
+            let names = FavoriteName.collect(favorites: book.favorites, members: [], people: people)
+            book.servers[i].names.merge(names) { _, new in new }
+        } else if book.activity.isEmpty {
+            book.lanyardNames.merge(FavoriteName.collect(favorites: book.lanyard, members: [], people: people)) { _, new in new }
+        }
+    }
 
     @ViewBuilder private func screen(_ tab: CordTab) -> some View {
         NavigationStack {
             switch tab {
             case .home:
-                HomeScreen(l: l, edit: chooseFavorites, connect: { connecting = true },
-                           usesBot: usesBot, favorites: favoriteIDs)
-                    .refreshable { await library.refreshPeople(favorites, source) }
+                HomeScreen(l: l, edit: chooseFavorites, connect: { editor = .add },
+                           usesBot: book.provider != nil, favorites: selection(book.activity), book: $book)
+                    .refreshable { await library.refreshPeople(favorites, book.source) }
             case .servers:
-                ServerScreen(l: l, edit: { editor = .servers }, connect: { connecting = true },
-                             usesBot: usesBot, favorites: favoriteIDs, showHome: { selected = .home })
-                    .refreshable { await library.refreshServers(first, second, label, filter, shortcut, serverSource, favorites: Set(widgetSettings.favorites)) }
+                ServerScreen(l: l, edit: { editor = .servers }, connect: { editor = .add },
+                             usesBot: book.current?.bot == true, favorites: selection(book.selected),
+                             showHome: { book.activity = book.selected; selected = .home }, book: $book, inbox: { editor = .inbox })
+                    .refreshable { await library.refreshServers(book) }
             case .widgets:
-                Gallery(l: l, ids: favorites, first: first, second: second, source: source, serverSource: serverSource,
-                        shortcut: shortcut, label: label, filter: filter, sharingAvailable: sharingAvailable, editor: $editor, chooseFavorites: chooseFavorites)
+                Gallery(l: l, ids: favorites, first: snapshot.first, second: snapshot.second,
+                        source: book.source, serverSource: snapshot.serverSource, shortcut: snapshot.shortcut,
+                        label: snapshot.label, filter: snapshot.filter, sharingAvailable: sharingAvailable,
+                        editor: $editor, chooseFavorites: chooseFavorites, book: $book)
             case .settings:
-                Preferences(language: $language, theme: $theme, accent: $accent, source: source, editor: $editor, connect: { connecting = true }, chooseFavorites: chooseFavorites)
+                Preferences(language: $language, theme: $theme, accent: $accent, book: $book, editor: $editor,
+                            chooseFavorites: chooseFavorites)
             }
         }
     }
 
+    private var requestKey: ServerBook {
+        var key = book
+        key.lanyardNames = [:]
+        for i in key.servers.indices { key.servers[i].names = [:] }
+        return key
+    }
+
     var body: some View {
-        CordNavigation(selection: $selected, language: l) { tab in
-            screen(tab)
+        CordNavigation(selection: $selected, language: l) { tab in screen(tab) }
+        .preferredColorScheme(theme.scheme).environmentObject(library).cordFont(.body).tint(Ink.accents[accent])
+        .task(id: revision) { await watchPeople() }
+        .task(id: "server-\(revision)") { await watchServers() }
+        .onChange(of: snapshot, initial: true) { _, settings in
+            book.save()
+            sharingAvailable = WidgetStore.save(settings)
+            if sharingAvailable { WidgetCenter.shared.reloadAllTimelines() }
         }
-        .preferredColorScheme(theme.scheme)
-        .environmentObject(library)
-        .cordFont(.body)
-        .tint(Ink.accents[accent])
-        .task(id: peopleRevision) {
-            guard phase == .active, selected == .home || selected == .widgets else { return }
-            var changed = false
-            while !Task.isCancelled {
-                await library.refreshPeople(favorites, source)
-                if favorites.isEmpty || Task.isCancelled { return }
-                do {
-                    if changed { library.notifyWidgets(.activity) }
-                    changed = try await LiveRefresh.wait(source, after: library.people.revision,
-                                                         fallback: source.isEmpty ? 30 : 5,
-                                                         musicEnds: library.people.musicEnds)
-                } catch { return }
-            }
+        .onChange(of: requestKey) { old, next in
+            if old.selected != next.selected || old.activity != next.activity || old.source != next.source ||
+                old.current?.target != next.current?.target || old.current?.guildAPI != next.current?.guildAPI ||
+                old.other?.id != next.other?.id { library.reset() }
+            revision += 1
         }
-        .task(id: serverRevision) {
-            guard phase == .active, selected == .servers || selected == .widgets else { return }
-            var automatic = false
-            var changed = false
-            while !Task.isCancelled {
-                await library.refreshServers(first, second, label, filter, shortcut, serverSource, favorites: Set(widgetSettings.favorites), automatic: automatic)
-                if first.isEmpty || shortcut || Task.isCancelled { return }
-                automatic = true
-                do {
-                    if changed { library.notifyWidgets(.servers) }
-                    changed = try await LiveRefresh.wait(serverSource, after: library.servers.first?.revision,
-                                                         fallback: serverSource.isEmpty ? 60 : 8,
-                                                         musicEnds: library.servers.first?.musicEnds ?? [])
-                } catch { return }
-            }
-        }
-        .onChange(of: widgetSettings, initial: true) { _, settings in publishSettings(settings) }
-        .onChange(of: excluded) { _, _ in peopleRevision += 1; serverRevision += 1 }
-        .onChange(of: selected) { _, _ in peopleRevision += 1; serverRevision += 1 }
+        .onChange(of: excluded) { _, _ in revision += 1 }
+        .onChange(of: selected) { _, _ in revision += 1 }
         .onChange(of: phase) { _, next in
-            peopleRevision += 1
-            serverRevision += 1
-            if next == .active && !sharingAvailable { publishSettings(widgetSettings) }
+            revision += 1
+            if next == .active && !sharingAvailable { sharingAvailable = WidgetStore.save(snapshot) }
             if next == .background {
                 if !favorites.isEmpty { library.notifyWidgets(.activity) }
-                if !first.isEmpty && !shortcut { library.notifyWidgets(.servers) }
-            }
-        }
-        .sheet(isPresented: $connecting) {
-            BotSetup(l: l, existing: serverSource, source: source, first: first) { base, config in
-                let keep = config.reconnecting(base, serverSource: serverSource, source: source, first: first)
-                if !keep {
-                    favoriteIDs.wrappedValue = config.user_ids
-                    first = config.guild_id
-                    label = ""
-                    filter = ""
-                    library.servers = []
-                }
-                source = base.appendingPathComponent("users").absoluteString
-                serverSource = base.appendingPathComponent("guilds").absoluteString
-                shortcut = false
-                library.current = 0
-                peopleRevision += 1
-                serverRevision += 1
-                selected = favorites.isEmpty ? .servers : .home
+                if book.current != nil { library.notifyWidgets(.servers); library.notifyWidgets(.voice) }
             }
         }
         .sheet(item: $editor) { kind in
-            EditScreen(kind: kind, l: l, ids: favorites, first: first, second: second, title: label,
-                       filter: filter, shortcut: shortcut, source: source, serverSource: serverSource) { draft in
-                switch kind {
-                case .friends:
-                    favoriteIDs.wrappedValue = ActivityList.ids(draft.ids)
-                case .servers:
-                    first = draft.first.trimmingCharacters(in: .whitespacesAndNewlines)
-                    second = draft.second.trimmingCharacters(in: .whitespacesAndNewlines)
-                    label = draft.title
-                    filter = draft.filter
-                    shortcut = draft.shortcut
-                    serverSource = draft.serverSource
-                    library.current = 0
-                    serverRevision += 1
-                case .source:
-                    library.people = ActivityList(profiles: [])
-                    source = draft.source.trimmingCharacters(in: .whitespacesAndNewlines)
-                    peopleRevision += 1
-                }
+            switch kind {
+            case .friends: LanyardEditor(l: l, book: $book, legacy: book.activity == "legacy")
+            case .servers: ServerManager(l: l, book: $book)
+            case .add: BotSetup(l: l, book: $book)
+            case .inbox: InboxScreen(l: l, book: $book)
             }
         }
     }
-}
 
-struct EditScreen: View {
-    let kind: Editor
-    let l: DisplayLanguage
-    @State var ids: String
-    @State var first: String
-    @State var second: String
-    @State var title: String
-    @State var filter: String
-    @State var shortcut: Bool
-    @State var source: String
-    @State var serverSource: String
-    let save: (EditScreen) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var issue: String? {
-        switch kind {
-        case .friends:
-            let entries = ActivityList.ids(ids)
-            if entries.count > ActivityList.limit { return l("4人まで指定できます。", "Choose up to four people.") }
-            if entries.contains(where: { !Profile.validID($0) }) { return l("数字のユーザーIDを確認してください。", "Check the numeric user IDs.") }
-        case .servers:
-            if !second.isEmpty && first.isEmpty { return l("1件目から入力してください。", "Enter the first server first.") }
-            if [first,second].contains(where: { !$0.isEmpty && Destination($0) == nil }) {
-                return l("サーバーIDかチャンネルリンクを入力してください。", "Enter a server ID or channel link.")
-            }
-        case .source:
-            if Profile.endpoint(source) == nil { return l("認証情報を含まないHTTPS URLを指定してください。", "Use an HTTPS URL without credentials.") }
+    private func watchPeople() async {
+        guard phase == .active, selected == .home || selected == .widgets else { return }
+        var changed = false
+        while !Task.isCancelled {
+            await library.refreshPeople(favorites, book.source)
+            if favorites.isEmpty || Task.isCancelled { return }
+            cacheNames()
+            do {
+                if changed { library.notifyWidgets(.activity) }
+                changed = try await LiveRefresh.wait(book.source, after: library.people.revision,
+                    fallback: book.source.isEmpty ? 30 : 5, musicEnds: library.people.musicEnds)
+            } catch { return }
         }
-        return nil
     }
 
-    var body: some View {
-        NavigationStack {
-            Form {
-                switch kind {
-                case .friends:
-                    Section("Discord ID") {
-                        TextField(l("ユーザーIDを入力", "User IDs"), text: $ids, axis: .vertical)
-                            .keyboardType(.numbersAndPunctuation).lineLimit(2...6)
-                        Text(l("カンマか改行で4人まで。空欄で登録を解除します。", "Up to four IDs separated by commas or new lines. Clear to remove all."))
-                        Text(l("保存するとIDを次の取得先に送信します。", "Saving sends IDs to the following service."))
-                        Text(source.isEmpty ? "Lanyard" : source).cordFont(.footnote)
-                    }
-                case .servers:
-                    Section(l("サーバーID または リンク", "Server ID or link")) {
-                        TextField(l("1件目", "First"), text: $first)
-                        TextField(l("2件目（任意）", "Second (optional)"), text: $second)
-                        TextField(l("1件目の表示名", "First server name"), text: $title)
-                        TextField(l("ウィジェットのメンバー絞り込み", "Widget member filter"), text: $filter)
-                        Toggle(l("ショートカットのみ", "Shortcut only"), isOn: $shortcut)
-                    }
-                    if !serverSource.isEmpty {
-                        Text(l("1件目はBotから取得します。2件目にはDiscordの公開APIを使います。", "The first server uses the bot. The second uses Discord’s public API."))
-                        Button(l("1件目も公開APIに切り替える", "Use the public API for both"), role: .destructive) { serverSource = "" }
-                    } else {
-                        Text(l("人数表示にはDiscordの公開ウィジェットかBotが必要です。", "Counts require the public widget or a bot."))
-                    }
-                case .source:
-                    Section(l("自分のBot用API", "Your Bot API")) {
-                        TextField("https://example.org/v1/users", text: $source).keyboardType(.URL)
-                        Text(l("空欄ならLanyardを使います。自分のAPIは末尾に /ユーザーID を付けてLanyardと同じ形式で取得します。Botトークンは入力しないでください。",
-                               "Leave blank for Lanyard. Your API must return Lanyard-compatible data at /{userID}. Never enter a bot token."))
-                        Text(l("保存すると登録済みのIDをこの取得先に送信します。自動連携中のウィジェットにも反映します。",
-                               "Saving sends your saved IDs here. Linked widgets will also use this URL."))
-                    }
-                }
-                if let issue { Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+    private func watchServers() async {
+        guard phase == .active, selected == .servers || selected == .widgets else { return }
+        var changed = false
+        while !Task.isCancelled {
+            await library.refreshServers(book, pair: selected == .widgets)
+            guard let record = book.current, !record.shortcut, !Task.isCancelled else { return }
+            if let i = book.servers.firstIndex(where: { $0.id == record.id }),
+               let server = library.servers.first, server.supportsFavorites {
+                let names = FavoriteName.collect(favorites: record.favorites, members: server.members, people: ActivityList(profiles: []))
+                book.servers[i].names.merge(names) { old, new in FavoriteName(display: new.display, username: old.username) }
             }
-            .autocorrectionDisabled().textInputAutocapitalization(.never)
-            .navigationTitle(kind.title(l)).navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(l("キャンセル", "Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(l("保存", "Save")) { save(self); dismiss() }.disabled(issue != nil)
-                }
-            }
-        }.cordFont(.body).presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+            do {
+                if changed { library.notifyWidgets(.servers); library.notifyWidgets(.voice) }
+                changed = try await LiveRefresh.wait(record.guildAPI, after: library.servers.first?.revision,
+                    fallback: record.guildAPI.isEmpty ? 60 : 8, musicEnds: library.servers.first?.musicEnds ?? [])
+            } catch { return }
+        }
     }
 }

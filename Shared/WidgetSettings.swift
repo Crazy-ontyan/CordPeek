@@ -1,10 +1,10 @@
 import Foundation
 
-// The Inbox preview has no network data to refresh.
 enum LiveWidgetKind: String, CaseIterable {
     case activity = "PeekActivity"
     case servers = "DiscordPeek"
     case voice = "PeekVoice"
+    case inbox = "PeekInbox"
 }
 
 struct FavoriteName: Codable, Equatable {
@@ -40,6 +40,23 @@ struct WidgetSettings: Codable, Equatable {
     // Optional for snapshots saved before the widget supported name selection.
     var names: [String: FavoriteName]? = nil
     var excluded: String? = nil
+    var book: ServerBook? = nil
+
+    func scope(_ id: String?, forActivity: Bool = false) -> WidgetSettings? {
+        guard let book else { return id == nil ? self : nil }
+        if forActivity && id == nil { return self }
+        if forActivity && id == "lanyard" {
+            return WidgetSettings(favorites: book.lanyard, source: "", first: "", second: "", serverSource: "",
+                                  label: "", filter: "", shortcut: false, language: language, names: book.lanyardNames)
+        }
+        guard let record = book.servers.first(where: { $0.id == (id ?? book.current?.id) }),
+              !forActivity || record.bot else { return nil }
+        let other = book.servers.first { $0.id != record.id }
+        return WidgetSettings(favorites: record.favorites, source: record.usersAPI, first: record.target,
+                              second: other?.target ?? "", serverSource: record.guildAPI, label: record.title,
+                              filter: record.filter, shortcut: record.shortcut, language: language,
+                              names: record.names, excluded: excluded, book: book)
+    }
 
     func activity(large: Bool, position: Int, memberID: String? = nil, largeMemberIDs: [String]? = nil) -> WidgetInput {
         // nil keeps the existing group. An empty individual selection must stay empty.
@@ -57,7 +74,10 @@ struct WidgetSettings: Codable, Equatable {
     }
 
     func server(second useSecond: Bool) -> WidgetInput {
-        useSecond ? WidgetInput(second) : WidgetInput(first, fallback: serverSource)
+        if useSecond, let match = book?.servers.first(where: { $0.target == second && $0.guildAPI != serverSource || $0.target == second && second != first }) {
+            return WidgetInput(second, fallback: match.guildAPI)
+        }
+        return useSecond ? WidgetInput(second) : WidgetInput(first, fallback: serverSource)
     }
 
     func displayLanguage(_ override: DisplayLanguage) -> DisplayLanguage {

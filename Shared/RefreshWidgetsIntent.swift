@@ -5,7 +5,7 @@ import WidgetKit
 /// fetches its own selection when WidgetKit reloads its timeline.
 struct RefreshWidgetsIntent: AppIntent {
     static let title: LocalizedStringResource = "Refresh CordPeek Widgets"
-    static let description = IntentDescription("Request an update for Activity and Servers widgets without opening CordPeek.")
+    static let description = IntentDescription("Refresh all CordPeek widgets without opening the app.")
     static var isDiscoverable: Bool { true }
     static var openAppWhenRun: Bool { false }
 

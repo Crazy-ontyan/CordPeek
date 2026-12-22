@@ -11,6 +11,8 @@ struct Gallery: View {
     let sharingAvailable: Bool
     @Binding var editor: Editor?
     let chooseFavorites: () -> Void
+    @Binding var book: ServerBook
+    @State private var previewTheme: WidgetTheme = .discord
     @State private var kind = 0
     @State private var size = 1
     @State private var layout = PeekLayout.compactRoster
@@ -39,6 +41,12 @@ struct Gallery: View {
                   ? l("サーバーで☆を選択", "Star a member in Servers")
                   : l("IDを追加してください", "Add an ID"), systemImage: "plus.circle")
                 .multilineTextAlignment(.center).padding().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.cell)
+        } else if kind == 2 {
+            InboxPreview(l: l, book: book)
+        } else if kind == 3 {
+            if let server = library.servers.first {
+                VoiceCard(server: server.voicePreview, l: l, fetched: now, limit: 3)
+            } else { Text(l("サーバーを追加", "Add Server")) }
         } else if kind == 0 {
             let list = library.people
             if large {
@@ -52,7 +60,7 @@ struct Gallery: View {
             let index = layout == .pair || !servers.indices.contains(serverIndex) ? 0 : serverIndex
             let item = servers.indices.contains(index) ? servers[index] : Peek.sample
             let other = servers.count > 1 ? servers[1] : Peek(name: "Discord", notice: .invalid)
-            Card(item: item, second: other, layout: kind == 2 ? .inbox : layout, l: l, date: now)
+            Card(item: item, second: other, layout: layout, l: l, date: now)
         }
     }
 
@@ -74,6 +82,7 @@ struct Gallery: View {
                 Picker(l("種類", "Type"), selection: $kind) {
                     Text(l("アクティビティ", "Activity")).tag(0)
                     Text(l("サーバー", "Servers")).tag(1)
+                    Text(l("通話", "Voice")).tag(3)
                     Text(l("受信箱", "Inbox")).tag(2)
                 }.pickerStyle(.segmented)
                 if kind == 0 {
@@ -99,21 +108,34 @@ struct Gallery: View {
                     }
                 } else if kind == 1 {
                     Picker(l("表示", "Layout"), selection: $layout) {
-                        ForEach(PeekLayout.allCases.filter { $0 != .inbox }) { item in Text(item.title(l)).tag(item) }
+                        ForEach(PeekLayout.allCases) { item in Text(item.title(l)).tag(item) }
                     }.pickerStyle(.segmented)
-                    if layout != .pair && library.servers.count > 1 {
-                        Picker(l("サーバー", "Server"), selection: $serverIndex) {
-                            ForEach(library.servers.indices, id: \.self) { i in Text(library.servers[i].name).tag(i) }
-                        }
+                }
+                if kind == 1 || kind == 3, !book.servers.isEmpty {
+                    Picker(l("表示サーバー", "Preview server"), selection: $book.selected) {
+                        ForEach(book.servers) { server in Text(server.name).tag(server.id) }
                     }
                 }
+                HStack(spacing: 12) {
+                    ForEach(WidgetTheme.allCases) { option in
+                        Button { previewTheme = option } label: {
+                            Circle().fill(option.bodyColor).frame(width: 30, height: 30)
+                                .overlay { if option == previewTheme { Image(systemName: "checkmark").foregroundStyle(.white) } }
+                        }.accessibilityLabel(Text(LocalizedStringKey(option.rawValue.capitalized)))
+                    }
+                }
+                Text(l("色のプレビューです。実際の色は「ウィジェットを編集」→「背景色」で選びます。",
+                       "Preview colors here. Choose Background in Edit Widget to apply one.")).cordFont(.caption).foregroundStyle(Ink.quiet)
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    preview(context.date).frame(width: small ? 158 : nil, height: large ? 338 : 158)
+                    preview(context.date).environment(\.widgetLook, WidgetLook(theme: previewTheme)).frame(width: small ? 158 : nil, height: large ? 338 : 158)
                         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .frame(maxWidth: .infinity)
                 }.padding(12).background(Ink.accents[accent].opacity(0.15), in: RoundedRectangle(cornerRadius: 26))
                 if kind == 2 {
-                    Text(l("受信箱は見本です。実際の投稿は取得しません。", "Inbox is a preview with sample messages."))
+                    Button { editor = .inbox } label: { Label(l("受信箱を開く", "Open Inbox"), systemImage: "tray") }
+                } else if kind == 3 {
+                    Text(l("「通話」ウィジェットでサーバーを選びます。チャンネルIDを指定すると、その通話だけを表示します。",
+                           "Select a server in the Voice widget. Use a channel ID to limit it to one room."))
                 } else {
                     let action: Editor = kind == 0 ? .friends : .servers
                     if target.isEmpty {
@@ -179,9 +201,8 @@ struct Preferences: View {
     @Binding var language: DisplayLanguage
     @Binding var theme: AppTheme
     @Binding var accent: Int
-    let source: String
+    @Binding var book: ServerBook
     @Binding var editor: Editor?
-    let connect: () -> Void
     let chooseFavorites: () -> Void
     private var l: DisplayLanguage { language }
 
@@ -219,22 +240,30 @@ struct Preferences: View {
                     Text("\(ActivityFilter(excluded).blocked.count)").foregroundStyle(Ink.quiet)
                 }
             }.listRowBackground(Ink.cell)
-            Section(l("管理", "Manage")) {
-                Button(action: connect) { Label(l("Botに接続", "Connect Bot"), systemImage: "network") }
-                Button(action: chooseFavorites) { Label(Editor.friends.title(l), systemImage: "person.2.fill") }
-                Button { editor = .servers } label: { Label(Editor.servers.title(l), systemImage: "server.rack") }
-            }.listRowBackground(Ink.cell)
-            Section(header: Text(l("アクティビティ連携", "Activity Connection")),
-                    footer: Text(l("Lanyard または自分のBot用APIを使えます。設定した取得先にユーザーIDが送られます。", "Choose Lanyard or your bot API. User IDs are sent to your selected service."))) {
-                Button { editor = .source } label: {
+            Section(l("サーバーと受信箱", "Servers and Inbox")) {
+                Button { editor = .add } label: { Label(Editor.add.title(l), systemImage: "link") }
+                Button { editor = .servers } label: {
                     HStack {
-                        Label(l("取得先", "Source"), systemImage: "link")
+                        Label(Editor.servers.title(l), systemImage: "server.rack")
                         Spacer()
-                        Text(source.isEmpty ? "Lanyard" : (URL(string: source)?.host ?? "API")).foregroundStyle(Ink.quiet)
-                        Image(systemName: "chevron.right").font(.caption)
+                        Text("\(book.servers.count)").foregroundStyle(Ink.quiet)
                     }
                 }
+                Button { editor = .inbox } label: { Label(l("受信箱", "Inbox"), systemImage: "tray.fill") }
+                if book.provider != nil {
+                    Button(action: chooseFavorites) { Label(l("メンバーからお気に入りを選択", "Star server members"), systemImage: "star") }
+                }
             }.listRowBackground(Ink.cell)
+            Section {
+                SourcePicker(l: l, book: $book)
+                Button { book.activity = ""; editor = .friends } label: {
+                    Label(l("LanyardのユーザーIDを管理", "Manage Lanyard user IDs"), systemImage: "person.2")
+                }
+                if book.activity == "legacy" { Button(l("以前のAPIを管理", "Manage previous API")) { editor = .friends } }
+            } header: { Text(l("ホームのアクティビティ", "Home activity")) }
+              footer: { Text(l("Lanyardには公開ユーザーのIDだけを登録します。Botを使う場合はサーバーのメンバーを★で選びます。",
+                               "Use Lanyard for public user IDs. For a bot, star members on the Servers tab.")) }
+                .listRowBackground(Ink.cell)
             Section {
                 HStack {
                     Image("PeekMark").resizable().frame(width: 40, height: 40)
@@ -263,5 +292,17 @@ private struct ExclusionEditor: View {
             }
         }.navigationTitle(l("非表示にするアプリ", "Hidden apps"))
             .toolbar { Button(l("保存", "Save")) { saved = draft; dismiss() } }
+    }
+}
+
+private extension Peek {
+    var voicePreview: Peek {
+        var copy = self
+        copy.rows = voiceParticipants()
+        copy.faces = [:]
+        for (i, member) in copy.rows.prefix(3).enumerated() {
+            if let index = rows.firstIndex(where: { $0.id == member.id }) { copy.faces[i] = faces[index] }
+        }
+        return copy
     }
 }

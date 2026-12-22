@@ -1,26 +1,29 @@
 import Foundation
 import Security
 
-// The original Tailscale hostname remains the identity of a paired bot.
+// Credentials live only in the shared keychain, bound to one HTTPS origin.
 struct CloudRoute: Codable, Equatable {
     let origin: String
     let key: String
 
     static func account(_ url: URL) -> String? {
-        guard url.scheme == "https", url.port == nil, url.user == nil, url.password == nil,
-              url.fragment == nil, let host = url.host?.lowercased(), host.hasSuffix(".ts.net"),
+        guard url.scheme == "https", url.user == nil, url.password == nil, url.fragment == nil,
+              let host = url.host?.lowercased(), !host.isEmpty,
               url.path == "/v1" || url.path.hasPrefix("/v1/") else { return nil }
-        return host
+        // Preserve the keychain identifier used by previously paired installs.
+        if host.hasSuffix(".ts.net"), url.port == nil { return host }
+        return "https://" + host + (url.port.map { ":\($0)" } ?? "")
     }
 
     func request(_ original: URLRequest) -> URLRequest? {
-        guard let url = original.url, Self.account(url) != nil, original.httpMethod == "GET",
+        guard let url = original.url, let account = Self.account(url), original.httpMethod == "GET",
               key.utf8.count == 64, key.allSatisfy({ $0.isASCII && $0.isHexDigit }),
-              origin.range(of: #"^https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\z"#,
-                           options: .regularExpression) != nil,
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        guard account == origin || (!account.contains("/") &&
+            origin.range(of: #"^https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\z"#, options: .regularExpression) != nil)
+        else { return nil }
         let path = parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
-        guard path.range(of: #"^/v1/(config|(users|guilds)/[1-9][0-9]{14,19}|changes/(users|guilds)\?after=[0-9a-f]{24})\z"#,
+        guard path.range(of: #"^/v1/(config|(users|guilds|inbox)/[1-9][0-9]{14,19}|changes/(users|guilds)\?after=[0-9a-f]{24})\z"#,
                          options: .regularExpression) != nil,
               let destination = URL(string: origin + path) else { return nil }
         var request = URLRequest(url: destination, cachePolicy: .reloadIgnoringLocalCacheData,
@@ -93,17 +96,18 @@ enum BotTransport {
         return (bytes, http)
     }
 
-    static func pair(_ base: URL) async throws -> CloudRoute {
-        guard CloudRoute.account(base) != nil, base.path == "/v1" else { throw Failure.pairing }
-        var request = URLRequest(url: base.appendingPathComponent("pair"), timeoutInterval: 8)
+    static func enroll(_ url: Registration) async throws -> CloudRoute {
+        guard let invite = url.invite else { throw Failure.pairing }
+        var request = URLRequest(url: url.base.appendingPathComponent("enroll"), timeoutInterval: 10)
         request.httpMethod = "POST"
-        request.setValue("1", forHTTPHeaderField: "X-CordPeek-Pair")
+        request.httpBody = Data()
+        request.setValue("Invite " + invite, forHTTPHeaderField: "Authorization")
         let (bytes, http) = try await direct(request)
+        struct Grant: Decodable { let key: String }
         guard http.statusCode == 200, bytes.count < 2048,
-              let route = try? JSONDecoder().decode(CloudRoute.self, from: bytes),
-              route.request(URLRequest(url: base.appendingPathComponent("config"))) != nil else {
-            throw Failure.pairing
-        }
+              let grant = try? JSONDecoder().decode(Grant.self, from: bytes) else { throw Failure.pairing }
+        let route = CloudRoute(origin: url.origin, key: grant.key)
+        guard route.request(URLRequest(url: url.base.appendingPathComponent("config"))) != nil else { throw Failure.pairing }
         return route
     }
 
@@ -118,13 +122,13 @@ enum BotTransport {
             do {
                 let result = try await fetch(cloud)
                 let status = result.1.statusCode
-                if status != 429 && status < 500 { return result }
+                if cloud.url == original.url || (status != 429 && status < 500) { return result }
             } catch {
-                if (error as? URLError)?.code == .cancelled || error is CancellationError { throw error }
+                if cloud.url == original.url || (error as? URLError)?.code == .cancelled || error is CancellationError { throw error }
             }
         }
         try Task.checkCancellation()
-        // Never attach the bearer key to the Tailscale request.
+        // Never attach the bearer key to a fallback request.
         return try await fetch(original)
     }
 }

@@ -11,14 +11,14 @@
 "Activity" = "Activity";
 "Discord IDs (large: up to 4, comma-separated)" = "Discord IDs (large: up to 4, comma-separated)";
 "Games and music via CordPeek Bot or Lanyard" = "Games and music via CordPeek Bot or Lanyard";
-"Inbox demo" = "Inbox demo";
+"Inbox" = "Inbox";
 "日本語" = "日本語";
 "English" = "English";
 
 "Custom API URL (optional)" = "Custom API URL (optional)";
 "Refresh" = "Refresh";
 "Refresh CordPeek Widgets" = "Refresh CordPeek Widgets";
-"Request an update for Activity and Servers widgets without opening CordPeek." = "Request an update for Activity and Servers widgets without opening CordPeek.";
+"Refresh all CordPeek widgets without opening the app." = "Refresh all CordPeek widgets without opening the app.";
 "Sync with App" = "Sync with App";
 "Favorite" = "Favorite";
 "Favorite member" = "Favorite member";
@@ -53,3 +53,11 @@
 "Voice" = "Voice";
 "Members in voice channels" = "Members in voice channels";
 "Voice channel ID (optional)" = "Voice channel ID (optional)";
+"Mark as read" = "Mark as read";
+"Server" = "Server";
+"Select another server" = "Select another server";
+"Message previews" = "Message previews";
+"Posts from selected channels" = "Posts from selected channels";
+"Second server" = "Second server";
+"Activity source" = "Activity source";
+"Lanyard" = "Lanyard";

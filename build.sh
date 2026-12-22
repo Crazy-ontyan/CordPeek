@@ -8,7 +8,7 @@ if [[ "${sdk%%.*}" -lt 26 ]]; then
 fi
 echo "Building CordPeek with iOS SDK $sdk"
 mkdir -p build
-xcrun swiftc Shared/Server.swift Shared/Language.swift Shared/Activity.swift Shared/Connection.swift Shared/WidgetSettings.swift Shared/CloudRoute.swift Tests/Check.swift -o build/check
+xcrun swiftc Shared/Server.swift Shared/ServerBook.swift Shared/Inbox.swift Shared/Language.swift Shared/Activity.swift Shared/Connection.swift Shared/WidgetSettings.swift Shared/CloudRoute.swift Tests/Check.swift -o build/check
 build/check
 xcodegen generate
 xcodebuild -project CordPeek.xcodeproj -scheme CordPeek \

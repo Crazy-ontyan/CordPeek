@@ -31,7 +31,7 @@ func statusText(_ status: String?, _ l: DisplayLanguage) -> String {
 }
 
 enum PeekLayout: Int, CaseIterable, Identifiable {
-    case banner, pair, compactRoster, roster, inbox
+    case banner, pair, compactRoster, roster
     var id: Int { rawValue }
     var small: Bool { self == .banner || self == .pair }
     func title(_ lang: DisplayLanguage) -> String {
@@ -40,7 +40,6 @@ enum PeekLayout: Int, CaseIterable, Identifiable {
         case .pair: return lang("2件", "Pair")
         case .compactRoster: return lang("一覧・中", "Medium")
         case .roster: return lang("一覧・大", "Large")
-        case .inbox: return lang("受信箱", "Inbox")
         }
     }
 }

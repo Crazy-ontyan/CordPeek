@@ -21,8 +21,10 @@ struct FavoriteMember: AppEntity {
 
 /// Resolve locally so opening Edit Widget works without a connection to the bot.
 struct FavoriteMemberQuery: EntityStringQuery {
+    @IntentParameterDependency<Personal>(\.$provider) var intent
+
     private func choices() -> [FavoriteMember] {
-        guard let settings = WidgetStore.read() else { return [] }
+        guard let settings = WidgetStore.read()?.scope(intent?.provider?.id, forActivity: true) else { return [] }
         return settings.favorites.filter(Profile.validID).map {
             FavoriteMember(id: $0, name: settings.names?[$0], removed: false)
         }

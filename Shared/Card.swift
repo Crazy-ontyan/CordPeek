@@ -176,40 +176,6 @@ struct Card: View {
         }.background(look.theme.bodyColor)
     }
 
-    var inbox: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(l("受信箱", "Inbox")).cordFont(.headline)
-                Text(l("見本", "Demo")).cordFont(.caption2).foregroundStyle(iris)
-                Spacer()
-                Text(l("すべて消去", "Clear All")).cordFont(.caption).padding(8).background(look.theme.bodyColor, in: Capsule())
-            }.padding(12).background(look.theme.header)
-            ForEach(0..<2, id: \.self) { n in
-                VStack(spacing: 8) {
-                    HStack {
-                        ServerIcon(server: n == 0 ? .sample : .second, size: 30)
-                        VStack(alignment: .leading) {
-                            Text(n == 0 ? "# Game Chat 1" : "# 👋 general").cordFont(.subheadline, weight: .bold)
-                            Text(n == 0 ? "Megabox" : "Studio").cordFont(.caption2).opacity(0.65)
-                        }
-                        Spacer()
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.gray)
-                    }.padding(.horizontal, 7)
-                    HStack {
-                        Face(index: n + 1)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(n == 0 ? "Sora   12:45" : "Alex   12:43").foregroundStyle(iris)
-                            Text(n == 0 ? l("@Mio 今夜遊べる？", "@Mio Game tonight?") : l("ようこそ、@Ren 👋", "Welcome @Ren 👋"))
-                        }.cordFont(.caption)
-                        Spacer()
-                    }.padding(9).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
-                }.padding(.horizontal, 10).frame(maxHeight: .infinity)
-            }
-            Text(l("ほかに未読5件", "5 more unread")).cordFont(.caption).padding(7)
-                .background(look.theme.header, in: Capsule()).padding(.bottom, 10)
-        }.background(look.theme.bodyColor)
-    }
-
     var body: some View {
         Group {
             switch layout {
@@ -217,7 +183,6 @@ struct Card: View {
             case .pair: VStack(spacing: 3) { summary(item); summary(second) }.padding(3).background(look.theme.header)
             case .compactRoster: roster(compact: true)
             case .roster: roster(compact: false)
-            case .inbox: inbox
             }
         }.foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.62)
             .overlay(alignment: .topLeading) {

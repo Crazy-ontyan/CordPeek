@@ -4,6 +4,7 @@ import WidgetKit
 
 struct VoiceOptions: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Voice"
+    @Parameter(title: "Server") var server: SavedServer?
     @Parameter(title: "Voice channel ID (optional)") var room: String?
     @Parameter(title: "Background", default: .discord) var theme: WidgetTheme
     @Parameter(title: "Show update age", default: true) var age: Bool
@@ -28,7 +29,7 @@ struct VoiceProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: VoiceOptions, in context: Context) async -> VoiceEntry {
-        let settings = WidgetStore.read()
+        let settings = WidgetStore.read()?.scope(configuration.server?.id)
         if context.isPreview && settings == nil { return placeholder(in: context) }
         let limit = context.family == .systemSmall ? 2 : context.family == .systemLarge ? 7 : 3
         let input = settings?.server(second: false) ?? WidgetInput("")

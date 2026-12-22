@@ -1,122 +1,232 @@
 import SwiftUI
-import WidgetKit
+
+struct SourcePicker: View {
+    let l: DisplayLanguage
+    @Binding var book: ServerBook
+
+    var body: some View {
+        Picker(l("アクティビティの取得先", "Activity source"), selection: $book.activity) {
+            Text("Lanyard").tag("")
+            if !book.legacyAPI.isEmpty { Text(l("以前のAPI", "Previous API")).tag("legacy") }
+            ForEach(book.servers.filter(\.bot)) { server in Text(server.name).tag(server.id) }
+        }.pickerStyle(.menu)
+    }
+}
+
+struct LanyardEditor: View {
+    let l: DisplayLanguage
+    @Binding var book: ServerBook
+    var legacy = false
+    @Environment(\.dismiss) private var dismiss
+    @State private var ids = ""
+    private var entries: [String] { ActivityList.ids(ids) }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(l("DiscordユーザーID", "Discord user IDs"), text: $ids, axis: .vertical)
+                        .keyboardType(.numbersAndPunctuation).lineLimit(3...10)
+                } footer: {
+                    Text(legacy ? l("以前のAPIに送信するIDです。", "IDs sent to the previous API.") :
+                        l("Lanyardで公開している人のIDを改行かカンマで区切ります。サーバーのお気に入りとは別に保存されます。",
+                          "Separate IDs of Lanyard users with commas or new lines. Server favorites are kept separate."))
+                }
+                if !entries.allSatisfy(Profile.validID) {
+                    Text(l("15〜20桁の数字で入力してください。", "Enter 15–20 digits for each ID.")).foregroundStyle(.red)
+                }
+                if legacy {
+                    Button(l("以前のAPIを削除", "Remove previous API"), role: .destructive) {
+                        book.legacyIDs = []; book.legacyAPI = ""; book.activity = ""; dismiss()
+                    }
+                }
+            }.navigationTitle(legacy ? "API" : "Lanyard")
+                .onAppear { ids = (legacy ? book.legacyIDs : book.lanyard).joined(separator: "\n") }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(l("キャンセル", "Cancel")) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(l("保存", "Save")) {
+                            book.activity = legacy ? "legacy" : ""
+                            book.setFavorites(entries, server: book.activity)
+                            dismiss()
+                        }.disabled(!entries.allSatisfy(Profile.validID))
+                    }
+                }
+        }
+    }
+}
+
+struct ServerManager: View {
+    let l: DisplayLanguage
+    @Binding var book: ServerBook
+    @State private var adding = false
+    @State private var editing: ServerRecord?
+    @State private var removing: ServerRecord?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button { adding = true } label: { Label(Editor.add.title(l), systemImage: "plus") }
+                    ForEach(book.servers) { server in
+                        Button { editing = server } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(server.name).foregroundStyle(.primary)
+                                    Text(server.bot ? l("Bot · お気に入り \(server.favorites.count)人", "Bot · \(server.favorites.count) favorites") :
+                                        l("Discord公開ウィジェット", "Discord public widget")).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if book.selected == server.id { Image(systemName: "checkmark.circle.fill") }
+                                Image(systemName: "chevron.right").font(.caption)
+                            }
+                        }.swipeActions {
+                            Button(role: .destructive) { removing = server } label: { Label(l("削除", "Delete"), systemImage: "trash") }
+                        }
+                    }.onMove { book.servers.move(fromOffsets: $0, toOffset: $1) }
+                } footer: {
+                    Text(l("タップして編集や切り替え、左にスワイプして削除できます。", "Tap to edit or switch. Swipe left to remove."))
+                }
+            }.navigationTitle(Editor.servers.title(l)).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(l("閉じる", "Close")) { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { EditButton() }
+                }
+                .sheet(isPresented: $adding) { BotSetup(l: l, book: $book) }
+                .sheet(item: $editing) { server in BotSetup(l: l, book: $book, existing: server) }
+                .alert(l("サーバーを削除しますか？", "Remove this server?"), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { record in
+                    Button(l("削除", "Remove"), role: .destructive) {
+                        book.remove(record.id)
+                        if let base = record.base, !book.servers.contains(where: { $0.base == base }) {
+                            _ = CloudKeychain.save(nil, for: base)
+                        }
+                    }
+                    Button(l("キャンセル", "Cancel"), role: .cancel) {}
+                } message: { record in
+                    Text(l("\(record.name) のお気に入りと受信設定も削除されます。", "This also removes favorites and inbox settings for \(record.name)."))
+                }
+        }
+    }
+}
 
 struct BotSetup: View {
     let l: DisplayLanguage
-    let existing: String
-    let source, first: String
-    let save: (URL, BotConfig) -> Void
-    @Environment(\.dismiss) private var dismiss
+    @Binding var book: ServerBook
+    var existing: ServerRecord?
     @State private var address = ""
-    @State private var result: BotConfig?
-    @State private var errorText = ""
+    @State private var title = ""
+    @State private var filter = ""
+    @State private var shortcut = false
     @State private var busy = false
-    @State private var preferCloud = false
-    @State private var verified: CloudRoute?
+    @State private var error = ""
+    @State private var task: Task<Void, Never>?
+    @Environment(\.dismiss) private var dismiss
 
-    private func resetCheck() {
-        verified = nil
-        result = nil
-        errorText = ""
+    private func store(_ record: ServerRecord) {
+        book.update(record)
+        book.selected = record.id
+        if record.bot { book.activity = record.id }
+        dismiss()
     }
 
-    private func check(_ base: URL) async {
+    @MainActor private func save() async {
         busy = true
-        resetCheck()
         defer { busy = false }
+        error = ""
+        var record = existing ?? ServerRecord(target: "", title: "")
+        record.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        record.filter = filter
+        record.shortcut = shortcut
+        if let existing, existing.displayURL == address {
+            store(record)
+            return
+        }
         do {
-            if preferCloud, CloudRoute.account(base) != nil {
-                if let cached = CloudKeychain.read(base) {
-                    do {
-                        result = try await BotConfig.check(base, route: cached)
-                        verified = cached
+            var credential: CloudRoute?
+            if let target = ServerRecord.publicTarget(address) {
+                record.target = target
+                record.guildAPI = ""
+                if !shortcut {
+                    let peek = await Peek.load(target, label: "", shortcut: false)
+                    guard peek.notice == nil else {
+                        error = l("公開ウィジェットを確認できません。URLとサーバー設定を確認してください。",
+                                  "Check the URL and make sure the server’s public widget is enabled.")
                         return
-                    } catch BotTransport.Failure.unauthorized {
-                        // A rotated key requires a fresh pairing through Tailscale.
                     }
+                    if record.title.isEmpty { record.title = peek.name }
                 }
-                let route = try await BotTransport.pair(base)
-                result = try await BotConfig.check(base, route: route)
-                verified = route
+            } else if let link = Registration(address), link.base.host != "discord.com" {
+                if link.invite != nil { credential = try await BotTransport.enroll(link) }
+                let config = try await BotConfig.check(link.base, route: credential ?? CloudKeychain.read(link.base))
+                record.target = config.guild_id
+                record.guildAPI = link.base.appendingPathComponent("guilds").absoluteString
+                record.shortcut = false
+                if existing == nil { record.favorites = config.user_ids }
+                if record.title.isEmpty { record.title = config.name }
             } else {
-                result = try await BotConfig.check(base)
+                error = l("サーバーのHTTPS URLかDiscordのチャンネルリンクを入力してください。",
+                          "Enter a server HTTPS URL or a Discord channel link.")
+                return
             }
-        } catch BotTransport.Failure.pairing {
-            errorText = l("Tailscaleを接続し、BotのCloudflare設定を確認してください。", "Connect Tailscale and check the bot’s Cloudflare setup.")
-        } catch BotTransport.Failure.unauthorized {
-            errorText = l("接続が拒否されました。Botの認証設定を確認してください。", "Access denied. Check the bot’s authentication settings.")
-        } catch BotConfig.Failure.members {
-            errorText = l("対象のユーザーIDとサーバーへの参加を確認してください。", "Check that each configured user belongs to this server.")
-        } catch BotConfig.Failure.offline {
-            errorText = l("BotがDiscordに接続できていません。招待とサーバーIDを確認してください。", "Check the bot’s connection, invitation and server ID.")
+            try Task.checkCancellation()
+            if let existing, existing.guild != record.guild || existing.bot != record.bot ||
+                (existing.bot && existing.displayURL != record.displayURL) {
+                error = l("別の接続先は新しいサーバーとして追加してください。", "Add a different connection as a new server.")
+                return
+            }
+            if book.servers.contains(where: { $0.id != record.id && $0.guild == record.guild && $0.bot == record.bot }) {
+                error = l("登録済みです。サーバー管理から編集してください。", "Already registered. Edit it in Manage Servers.")
+                return
+            }
+            if let credential, let base = record.base, !CloudKeychain.save(credential, for: base) {
+                error = l("共有キーチェーンに保存できません。署名を確認してください。", "Check signing for shared keychain access.")
+                return
+            }
+            store(record)
+        } catch BotTransport.Failure.unauthorized, BotTransport.Failure.pairing {
+            error = l("新しい登録用URLが必要です。有効期限と使用状況を確認してください。",
+                      "Use a fresh registration URL. It may have expired or already been used.")
         } catch {
-            errorText = l("接続できません。HTTPSのURL、VPN、Botの起動状態を確認してください。", "Check the HTTPS URL, VPN and bot service.")
+            self.error = l("接続できません。URLとBotの稼働状況を確認してください。",
+                           "Unable to connect. Check the URL and bot availability.")
         }
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("CordPeek Bot") {
-                    TextField("https://cordpeek.example.ts.net", text: $address)
-                        .keyboardType(.URL).autocorrectionDisabled().textInputAutocapitalization(.never)
-                        .disabled(busy)
-                        .onChange(of: address) { _, _ in
-                            resetCheck()
-                            preferCloud = BotConfig.base(address).flatMap { CloudKeychain.read($0) } != nil
-                        }
-                    Text(l("自分のBotのHTTPSアドレスだけを入力します。トークンは入力しないでください。",
-                           "Enter your bot’s HTTPS address only. Never enter a token."))
-                    if let base = BotConfig.base(address), CloudRoute.account(base) != nil {
-                        Toggle(l("Cloudflareを優先", "Prefer Cloudflare"), isOn: $preferCloud)
-                            .disabled(busy)
-                            .onChange(of: preferCloud) { _, _ in resetCheck() }
-                        Text(l("初回はTailscaleを接続して確認します。保存後はVPNなしで取得でき、通信障害時はTailscaleで再試行します。",
-                               "Use Tailscale for initial pairing. Once saved, Cloudflare works without a VPN. Network failures retry over Tailscale."))
-                            .cordFont(.footnote).foregroundStyle(.secondary)
-                    }
-                    Button {
-                        if let base = BotConfig.base(address) { Task { await check(base) } }
-                    } label: {
-                        if busy { ProgressView() } else { Label(l("接続を確認", "Test Connection"), systemImage: "network") }
-                    }.disabled(busy || BotConfig.base(address) == nil)
-                    if !errorText.isEmpty { Text(errorText).foregroundStyle(.red) }
+                Section {
+                    TextField("https://…", text: $address).keyboardType(.URL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                } header: { Text(l("サーバーURL", "Server URL")) } footer: {
+                    Text(l("管理者発行の登録用URL、BotのHTTPS URL、またはDiscordのチャンネルリンクを貼り付けます。Botトークンは入力しないでください。",
+                           "Paste a registration URL, bot HTTPS URL or Discord channel link. Never enter a bot token."))
                 }
-                if let result, let base = BotConfig.base(address) {
-                    Section(result.name) {
-                        if let verified {
-                            Label(verified.origin, systemImage: "lock.shield.fill")
-                                .cordFont(.footnote)
-                        }
-                        if result.reconnecting(base, serverSource: existing, source: source, first: first) {
-                            Text(l("このiPhoneのお気に入りを保持して再接続します。", "Reconnect and keep this iPhone’s favorites."))
-                        } else {
-                            Text(l("1件目のサーバーとお気に入りを置き換えます。サーバーのメンバー一覧で☆をタップして選べます。",
-                                   "Replaces the first server and favorites. Tap a star in the member list to choose favorites."))
-                            ForEach(result.user_ids, id: \.self) { id in Label(id, systemImage: "person.fill") }
-                        }
-                        Button(l("読み込んで保存", "Import and Save")) {
-                            guard CloudKeychain.save(verified, for: base) else {
-                                errorText = l("共有キーチェーンに保存できません。再署名時のApp Groupsを確認してください。",
-                                              "Check the App Group used when re-signing. The shared keychain is unavailable.")
-                                return
-                            }
-                            save(base, result)
-                            WidgetCenter.shared.reloadAllTimelines()
-                            dismiss()
-                        }
+                Section {
+                    TextField(l("表示名（任意）", "Display name (optional)"), text: $title)
+                    TextField(l("ウィジェットの名前フィルター", "Widget name filter"), text: $filter)
+                    if ServerRecord.publicTarget(address) != nil {
+                        Toggle(l("ショートカットのみ", "Shortcut only"), isOn: $shortcut)
                     }
                 }
-                Link(l("Botのセットアップ手順", "Bot setup guide"),
-                     destination: URL(string: "https://github.com/Crazy-ontyan/CordPeek/tree/main/Bot")!)
-            }
-            .navigationTitle(l("Botに接続", "Connect Bot")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(l("閉じる", "Close")) { dismiss() } } }
-            .onAppear {
-                if let url = URL(string: existing), url.host != nil {
-                    address = url.deletingLastPathComponent().deletingLastPathComponent().absoluteString
+                if busy { ProgressView(l("接続確認中", "Checking connection")) }
+                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+            }.disabled(busy)
+                .navigationTitle(existing == nil ? Editor.add.title(l) : l("サーバーを編集", "Edit server"))
+                .navigationBarTitleDisplayMode(.inline)
+                .onAppear {
+                    guard let existing else { return }
+                    address = existing.displayURL; title = existing.title; filter = existing.filter; shortcut = existing.shortcut
                 }
-            }
-        }.cordFont(.body)
+                .onDisappear { task?.cancel() }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(l("キャンセル", "Cancel")) { task?.cancel(); dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(existing == nil ? l("追加", "Add") : l("保存して選択", "Save & select")) {
+                            task = Task { await save() }
+                        }.disabled(address.isEmpty || busy)
+                    }
+                }
+        }
     }
 }

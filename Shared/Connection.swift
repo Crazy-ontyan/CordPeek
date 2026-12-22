@@ -4,6 +4,7 @@ struct BotConfig: Decodable {
     let guild_id: String
     let user_ids: [String]
     let name: String
+    var inbox_channels: [InboxChannel]? = nil
 
     var valid: Bool {
         Profile.validID(guild_id) && user_ids.count <= ActivityList.limit
@@ -127,5 +128,29 @@ enum LiveRefresh {
         }
         try await Task.sleep(for: .seconds(3))
         return false
+    }
+}
+
+struct Registration {
+    let base: URL
+    let origin: String
+    let invite: String?
+
+    init?(_ raw: String) {
+        guard var parts = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty,
+              parts.user == nil, parts.password == nil, parts.query == nil,
+              ["", "/", "/v1", "/v1/"].contains(parts.path) else { return nil }
+        if let fragment = parts.fragment {
+            guard fragment.range(of: #"^invite=[0-9a-f]{64}\z"#, options: .regularExpression) != nil else { return nil }
+            invite = String(fragment.dropFirst(7))
+        } else { invite = nil }
+        parts.fragment = nil
+        parts.scheme = "https"
+        parts.host = host.lowercased()
+        parts.path = ""
+        guard let root = parts.url else { return nil }
+        origin = root.absoluteString
+        base = root.appendingPathComponent("v1")
     }
 }

@@ -15,6 +15,8 @@ func refreshButton(l: DisplayLanguage) -> AnyView {
 struct Options: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Servers"
     @Parameter(title: "Sync with App", default: true) var syncWithApp: Bool
+    @Parameter(title: "Server") var server: SavedServer?
+    @Parameter(title: "Second server") var otherServer: SavedServer?
     @Parameter(title: "Show Second Server", default: false) var showSecond: Bool
     @Parameter(title: "Server ID or link") var target: String?
     @Parameter(title: "Display name") var label: String?
@@ -53,24 +55,34 @@ struct Provider: AppIntentTimelineProvider {
     func snapshot(for configuration: Options, in context: Context) async -> Entry {
         let layout: PeekLayout = context.family == .systemLarge ? .roster : context.family == .systemMedium ? .compactRoster : configuration.pair ? .pair : .banner
         let shared = WidgetStore.read()
-        let settings = configuration.syncWithApp ? shared : nil
-        let secondOnly = configuration.showSecond && layout != .pair
-        let input = settings?.server(second: secondOnly) ?? WidgetInput(configuration.target ?? "")
+        let secondOnly = configuration.showSecond && layout != .pair && configuration.server == nil
+        let chosen = configuration.server?.id ?? (secondOnly ? shared?.book?.other?.id : nil)
+        let settings = configuration.syncWithApp ? shared?.scope(chosen) : nil
+        let input = settings?.server(second: secondOnly && settings?.book == nil)
+            ?? WidgetInput(configuration.syncWithApp && chosen != nil ? "" : configuration.target ?? "")
         let language = settings?.displayLanguage(configuration.language) ?? configuration.language
         if context.isPreview && input.target.isEmpty {
             return Entry(date: .now, item: .rosterDemo, second: .second, layout: layout, language: language)
         }
-        let label = settings.map { secondOnly ? "" : $0.label } ?? configuration.label ?? ""
+        let label = settings.map { secondOnly && $0.book == nil ? "" : $0.label } ?? configuration.label ?? ""
         let shortcut = settings?.shortcut ?? configuration.shortcut
         let filter = settings?.filter ?? configuration.filter ?? ""
-        let favorites = Set(shared?.favorites ?? [])
+        let favorites = Set(settings?.favorites ?? [])
         let first = await Peek.load(input.target, label: label, shortcut: shortcut,
                                     roster: !layout.small, filter: filter, source: input.source, favorites: favorites,
                                     rowLimit: layout == .compactRoster ? 3 : 5)
         var second = Peek(name: "CordPeek", notice: .setup)
         if layout == .pair {
-            let other = settings?.server(second: true) ?? WidgetInput(configuration.another ?? "")
-            second = await Peek.load(other.target, label: "", shortcut: shortcut, source: other.source, favorites: favorites)
+            let alternateID = configuration.otherServer?.id ?? settings?.book?.servers.first {
+                $0.id != (chosen ?? settings?.book?.current?.id)
+            }?.id
+            let alternate = configuration.syncWithApp ? alternateID.flatMap { shared?.scope($0) } : nil
+            let other = alternate?.server(second: false) ??
+                (alternateID != nil && configuration.syncWithApp ? WidgetInput("") :
+                    settings?.server(second: true) ?? WidgetInput(configuration.another ?? ""))
+            second = await Peek.load(other.target, label: alternate?.label ?? "",
+                                     shortcut: alternate?.shortcut ?? shortcut, source: other.source,
+                                     favorites: Set(alternate?.favorites ?? []))
         }
         return Entry(date: .now, item: first, privateSource: !input.source.isEmpty,
                      second: second, layout: layout, language: language, look: configuration.look)
@@ -110,6 +122,7 @@ struct Personal: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Activity"
     @Parameter(title: "Sync with App", default: true) var syncWithApp: Bool
     @Parameter(title: "Shuffle favorites (small and medium)", default: false) var shuffle: Bool
+    @Parameter(title: "Activity source") var provider: ActivitySource?
     @Parameter(title: "Favorite member") var member: FavoriteMember?
     @Parameter(title: "Choose individually", default: false) var chooseIndividually: Bool
     @Parameter(title: "Member 1") var firstMember: FavoriteMember?
@@ -139,6 +152,7 @@ struct Personal: WidgetConfigurationIntent {
                     When(\.$chooseIndividually, .equalTo, true) {
                         Summary {
                             \.$syncWithApp
+                            \.$provider
                             \.$chooseIndividually
                             \.$firstMember
                             \.$secondMember
@@ -156,6 +170,7 @@ struct Personal: WidgetConfigurationIntent {
                     } otherwise: {
                         Summary {
                             \.$syncWithApp
+                            \.$provider
                             \.$chooseIndividually
                             \.$position
                             \.$language
@@ -173,6 +188,7 @@ struct Personal: WidgetConfigurationIntent {
                     When(\.$shuffle, .equalTo, true) {
                         Summary {
                             \.$syncWithApp
+                            \.$provider
                             \.$shuffle
                             \.$language
                             \.$theme
@@ -186,6 +202,7 @@ struct Personal: WidgetConfigurationIntent {
                     } otherwise: {
                         Summary {
                             \.$syncWithApp
+                            \.$provider
                             \.$shuffle
                             \.$member
                             \.$language
@@ -234,7 +251,7 @@ struct ActivityProvider: AppIntentTimelineProvider {
         ActivityEntry(date: .now, fetched: .now, list: context.family == .systemLarge ? .sample : ActivityList(profiles: [.sample]), language: .system)
     }
     func snapshot(for configuration: Personal, in context: Context) async -> ActivityEntry {
-        let settings = configuration.syncWithApp ? WidgetStore.read() : nil
+        let settings = configuration.syncWithApp ? WidgetStore.read()?.scope(configuration.provider?.id, forActivity: true) : nil
         let large = context.family == .systemLarge
         let selected = large || configuration.shuffle ? nil : configuration.member?.id
         let individual = large && configuration.syncWithApp && configuration.chooseIndividually
@@ -244,7 +261,7 @@ struct ActivityProvider: AppIntentTimelineProvider {
             : nil
         let input = settings?.activity(large: large, position: configuration.position,
                                        memberID: selected, largeMemberIDs: picks)
-            ?? (individual ? WidgetInput("") : WidgetInput(configuration.user ?? "", fallback: configuration.source ?? ""))
+            ?? (individual || (configuration.syncWithApp && configuration.provider != nil) ? WidgetInput("") : WidgetInput(configuration.user ?? "", fallback: configuration.source ?? ""))
         if context.isPreview && input.target.isEmpty { return placeholder(in: context) }
         let list = await ActivityList.load(input.target, large: context.family == .systemLarge) {
             await Profile.fetch($0, source: input.source)
@@ -264,7 +281,7 @@ struct ActivityProvider: AppIntentTimelineProvider {
 
     private func shuffled(_ settings: WidgetSettings, language: DisplayLanguage, look: WidgetLook) async -> Timeline<ActivityEntry> {
         let online = await settings.onlineIDs()
-        let key = "CordPeek.favoriteRotation.v1"
+        let key = "CordPeek.favoriteRotation.v1." + (settings.book?.activity ?? "") + settings.first
         let defaults = UserDefaults.standard
         let previous = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(FavoriteRotation.self, from: $0) }
         let now = Date()
@@ -300,7 +317,7 @@ struct ActivityProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: Personal, in context: Context) async -> Timeline<ActivityEntry> {
         if context.family != .systemLarge, configuration.syncWithApp, configuration.shuffle,
-           let settings = WidgetStore.read(), settings.favorites.count > 1 {
+           let settings = WidgetStore.read()?.scope(configuration.provider?.id, forActivity: true), settings.favorites.count > 1 {
             return await shuffled(settings, language: configuration.language, look: configuration.look)
         }
         let first = await snapshot(for: configuration, in: context)
@@ -392,33 +409,6 @@ struct ActivityWidget: Widget {
         .configurationDisplayName("Activity")
         .description("Games and music via CordPeek Bot or Lanyard")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline, .accessoryCircular])
-        .contentMarginsDisabled()
-    }
-}
-
-struct InboxOptions: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Inbox demo"
-    @Parameter(title: "Language", default: .system) var language: DisplayLanguage
-}
-struct InboxProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> Entry {
-        Entry(date: .now, item: .sample, second: .second, layout: .inbox, language: .system)
-    }
-    func snapshot(for configuration: InboxOptions, in context: Context) async -> Entry {
-        Entry(date: .now, item: .sample, second: .second, layout: .inbox, language: configuration.language)
-    }
-    func timeline(for configuration: InboxOptions, in context: Context) async -> Timeline<Entry> {
-        let entry = await snapshot(for: configuration, in: context)
-        return Timeline(entries: [entry], policy: .never)
-    }
-}
-struct InboxWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "PeekInbox", intent: InboxOptions.self, provider: InboxProvider()) { entry in
-            Card(item: .sample, layout: .inbox, l: entry.language).containerBackground(for: .widget) { panel }
-        }
-        .configurationDisplayName("Inbox demo")
-        .supportedFamilies([.systemLarge])
         .contentMarginsDisabled()
     }
 }

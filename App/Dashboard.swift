@@ -48,12 +48,12 @@ private struct ConnectCard: View {
     let connect: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label(l("Discordと連携", "Connect Discord"), systemImage: "person.2.wave.2.fill").cordFont(.headline)
-            Text(l("BotのURLからお気に入りとサーバーを読み込めます。公開データを使う場合は右上の＋からIDを追加してください。",
-                   "Import favorites and a server from your bot URL, or use + to add IDs for public data."))
+            Label(l("接続先を選択", "Choose a source"), systemImage: "person.2.wave.2.fill").cordFont(.headline)
+            Text(l("サーバーはURLから登録できます。Lanyardで公開している人を追加するには右上の＋をタップしてください。",
+                   "Register a server by URL or use + on Home for Lanyard IDs."))
                 .cordFont(.subheadline).foregroundStyle(Ink.quiet)
             Button(action: connect) {
-                Label(l("Botに接続", "Connect Bot"), systemImage: "link").frame(maxWidth: .infinity, minHeight: 36)
+                Label(l("サーバーを追加", "Add Server"), systemImage: "link").frame(maxWidth: .infinity, minHeight: 36)
             }.buttonStyle(.borderedProminent).tint(Ink.fills[0])
         }.padding(16).background(Ink.cell, in: RoundedRectangle(cornerRadius: 19))
     }
@@ -66,11 +66,19 @@ struct HomeScreen: View {
     let connect: () -> Void
     let usesBot: Bool
     @Binding var favorites: [String]
+    @Binding var book: ServerBook
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 PageTitle(title: "CordPeek", icon: true, busy: library.loadingPeople, editName: Editor.friends.title(l), edit: edit)
+                if !book.servers.filter(\.bot).isEmpty || !book.legacyAPI.isEmpty {
+                    HStack {
+                        Text(l("取得先", "Source")).foregroundStyle(Ink.quiet)
+                        Spacer()
+                        SourcePicker(l: l, book: $book).labelsHidden()
+                    }
+                }
                 if library.people.profiles.isEmpty {
                     if usesBot {
                         if favorites.isEmpty {
@@ -219,19 +227,29 @@ struct ServerScreen: View {
     let usesBot: Bool
     @Binding var favorites: [String]
     let showHome: () -> Void
+    @Binding var book: ServerBook
+    let inbox: () -> Void
     private var s: Peek { library.server }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PageTitle(title: l("サーバー", "Servers"), busy: library.loadingServers, editName: Editor.servers.title(l), edit: edit)
-                if library.servers.isEmpty {
-                    if !library.loadingServers { ConnectCard(l: l, connect: connect) }
-                } else {
-                    if library.servers.count > 1 {
-                        Picker(l("サーバー", "Servers"), selection: $library.current) {
-                            ForEach(library.servers.indices, id: \.self) { i in Text(library.servers[i].name).tag(i) }
-                        }.pickerStyle(.segmented)
+                if !book.servers.isEmpty {
+                    HStack {
+                        Picker(l("サーバー", "Server"), selection: $book.selected) {
+                            ForEach(book.servers) { record in Text(record.name).tag(record.id) }
+                        }.labelsHidden().pickerStyle(.menu)
+                        Spacer()
+                        Button(action: inbox) { Label(l("受信箱", "Inbox"), systemImage: "tray.fill") }
                     }
+                }
+                if library.servers.isEmpty {
+                    if book.servers.isEmpty && !library.loadingServers {
+                        Button(action: connect) { Label(Editor.add.title(l), systemImage: "link") }
+                        Text(l("サーバーURLを登録して、メンバーや通話を確認できます。",
+                               "Add a server URL to view members and voice channels.")).foregroundStyle(Ink.quiet)
+                    }
+                } else {
                     VStack(spacing: 0) {
                         ServerBanner(server: s, fallback: Ink.pair(0xe0e2ee, 0x303239)).frame(height: 120)
                         HStack(spacing: 10) {
