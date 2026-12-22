@@ -84,7 +84,12 @@ struct Gallery: View {
                     Text(l("受信箱", "Inbox")).tag(2)
                 }.pickerStyle(.segmented)
                 if kind == 0 {
-                    if !book.servers.filter(\.bot).isEmpty { SourcePicker(l: l, book: $book) }
+                    if book.servers.contains(where: \.bot) {
+                        SourcePicker(l: l, book: $book)
+                        Text(l("ホームと、取得先を固定していないアクティビティウィジェットに反映されます。",
+                               "Changes Home and any Activity widgets without a pinned source."))
+                            .cordFont(.caption).foregroundStyle(Ink.quiet)
+                    }
                     Picker(l("サイズ", "Size"), selection: $size) {
                         Text(l("小", "Small")).tag(0)
                         Text(l("中", "Medium")).tag(1)
@@ -111,9 +116,12 @@ struct Gallery: View {
                     }.pickerStyle(.segmented)
                 }
                 if kind == 1 || kind == 3, !book.servers.isEmpty {
-                    Picker(l("表示サーバー", "Preview server"), selection: $book.selected) {
+                    Picker(l("既定のサーバー", "Default server"), selection: $book.selected) {
                         ForEach(book.servers) { server in Text(server.name).tag(server.id) }
                     }
+                    Text(l("サーバータブと、接続先を固定していないサーバー・通話ウィジェットに反映されます。",
+                           "Changes the Servers tab and any Servers or Voice widgets without a pinned server."))
+                        .cordFont(.caption).foregroundStyle(Ink.quiet)
                 }
                 HStack(spacing: 12) {
                     ForEach(WidgetTheme.allCases) { option in

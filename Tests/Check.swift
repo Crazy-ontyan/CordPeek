@@ -214,6 +214,10 @@ struct Check {
         precondition(Peek.decodeThumbnail(pixel)?.width == 1)
         precondition(DisplayLanguage.ja("日本語", "English") == "日本語")
         precondition(DisplayLanguage.en("日本語", "English") == "English")
+        let voiceSettings = WidgetSettings(favorites: [], source: "", first: link, second: "",
+                                           serverSource: "", label: "Voice", filter: "", shortcut: true, language: "en")
+        let voiceLink = await voiceSettings.voice(room: id, limit: 3)
+        precondition(voiceLink.notice == .shortcut && voiceLink.url == dest.url && voiceLink.rows.isEmpty)
         let shortcut = await Peek.load(link, label: "test", shortcut: true)
         precondition(shortcut.url == dest.url && shortcut.name == "test" && shortcut.notice == .shortcut)
     }

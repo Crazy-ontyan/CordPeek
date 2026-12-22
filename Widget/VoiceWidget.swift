@@ -32,10 +32,8 @@ struct VoiceProvider: AppIntentTimelineProvider {
         let settings = WidgetStore.read()?.scope(configuration.server?.id)
         if context.isPreview && settings == nil { return placeholder(in: context) }
         let limit = context.family == .systemSmall ? 2 : context.family == .systemLarge ? 7 : 3
-        let input = settings?.server(second: false) ?? WidgetInput("")
-        let server = await Peek.load(input.target, label: settings?.label ?? "", shortcut: false,
-                                     source: input.source, favorites: Set(settings?.favorites ?? []),
-                                     rowLimit: limit, voiceRoom: configuration.room?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        let server = await settings?.voice(room: configuration.room ?? "", limit: limit)
+            ?? Peek(name: "CordPeek", notice: .setup)
         return VoiceEntry(server: server, limit: limit,
                           language: settings?.displayLanguage(configuration.language) ?? configuration.language,
                           look: WidgetLook(theme: configuration.theme, banners: configuration.banners,

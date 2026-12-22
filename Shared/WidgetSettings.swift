@@ -83,6 +83,13 @@ struct WidgetSettings: Codable, Equatable {
         return useSecond ? WidgetInput(second) : WidgetInput(first, fallback: serverSource)
     }
 
+    func voice(room: String, limit: Int) async -> Peek {
+        let input = server(second: false)
+        return await Peek.load(input.target, label: label, shortcut: shortcut,
+                               source: input.source, favorites: Set(favorites), rowLimit: limit,
+                               voiceRoom: room.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     func displayLanguage(_ override: DisplayLanguage) -> DisplayLanguage {
         override == .system ? (DisplayLanguage(rawValue: language) ?? .system) : override
     }
