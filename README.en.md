@@ -17,7 +17,7 @@ An unofficial iPhone widget for public Discord activity and server information.
 
 <img src="docs/cover-en.png" width="100%" alt="Four friends in a large activity widget, a game and music, a server without a banner and a three-member server list">
 
-<sub>SwiftUI previews from Build 12. Long names end in an ellipsis to keep online status visible.</sub>
+<sub>SwiftUI previews from Build 19. Only Sora has a sample profile banner.</sub>
 
 </div>
 
@@ -51,7 +51,7 @@ An unofficial iPhone widget for public Discord activity and server information.
   <a href="docs/screens/settings-en.png"><img src="docs/screens/settings-en.png" width="23%" alt="Settings"></a>
 </p>
 
-Captured with Build 12 sample data on the iPhone 17 Pro simulator running iOS 26.2. Select an image to view it at full size. See [Home](docs/screens/light-en.png) and [Servers](docs/screens/servers-light-en.png) in light mode.
+Captured with Build 19 sample data on the iPhone 17 Pro simulator running iOS 26.2. Select an image to view it at full size. See [Home](docs/screens/light-en.png) and [Servers](docs/screens/servers-light-en.png) in light mode.
 
 <a id="download"></a>
 

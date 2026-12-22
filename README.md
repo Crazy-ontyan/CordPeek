@@ -17,7 +17,7 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
 
 <img src="docs/cover-ja.png" width="100%" alt="4人のアクティビティ一覧、個人のゲームと音楽、バナー未設定のサーバー、3人のサーバー一覧">
 
-<sub>Build 12のSwiftUIプレビューです。長い名前は省略し、オンライン状態を優先して表示します。</sub>
+<sub>Build 19のSwiftUIプレビューです。Soraだけに見本のプロフィールバナーを設定しています。</sub>
 
 </div>
 
@@ -50,7 +50,7 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
   <a href="docs/screens/settings-ja.png"><img src="docs/screens/settings-ja.png" width="23%" alt="設定"></a>
 </p>
 
-Build 12の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。画像を選ぶと拡大できます。ライトモードの [ホーム](docs/screens/light-ja.png) と [サーバー](docs/screens/servers-light-ja.png) も確認できます。
+Build 19の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで撮影しました。画像を選ぶと拡大できます。ライトモードの [ホーム](docs/screens/light-ja.png) と [サーバー](docs/screens/servers-light-ja.png) も確認できます。
 
 <a id="download"></a>
 
