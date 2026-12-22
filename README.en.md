@@ -57,13 +57,13 @@ Captured with Build 22 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.10.0 · Build 23](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51076631298)** · [SHA-256](docs/build-23.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/9605f244ae7d907faee211d408b724c2b819db14)
+**[v0.10.0 · Build 24](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51079950744)** · [SHA-256](docs/build-24.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/a9fd03a9084597e0d1ca8dc94e4aff3a5cb27817)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 23 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 24 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 23 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 24 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -78,6 +78,8 @@ Build 23 passed the GitHub Actions build and package checks, including verificat
 Register each server separately. Each bot-backed server needs its own HTTPS endpoint. Use **Manage Servers** to rename, filter, reorder or remove entries. Treat invitation links like passwords and accept them only from trusted operators. Never enter a Discord token in CordPeek. Operators can follow the [bot setup guide](Bot/README.md).
 
 Choose a server in Servers and tap the star beside a member. Switch the source on Home to view favorites from another server or Lanyard. The public server widget uses anonymous IDs and does not support favorites.
+
+Changing **Default server** in Widgets also changes the Servers tab and any Servers or Voice widgets without a pinned server. Choose the Home activity source separately.
 
 ### Customize each widget
 

@@ -57,13 +57,13 @@ Build 22の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで
 
 **iOS 17以降のiPhone** に対応しています。配布IPAにはApp Groupsの指定を残すための仮署名が付いています。インストール時にご自身のAppleアカウントで再署名します。
 
-**[v0.10.0 · Build 23 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51076631298)** · [SHA-256](docs/build-23.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/9605f244ae7d907faee211d408b724c2b819db14)
+**[v0.10.0 · Build 24 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51079950744)** · [SHA-256](docs/build-24.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/a9fd03a9084597e0d1ca8dc94e4aff3a5cb27817)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 23の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 24の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 23はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 24はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 
@@ -78,6 +78,8 @@ Build 23はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 **サーバーごとにURLを登録**します。Botを使う場合は、サーバーごとに専用の接続先が必要です。「サーバーを管理」で名前や絞り込みを編集し、並べ替えや削除ができます。登録用URLは信頼できる管理者から直接受け取り、第三者には渡さないでください。Discordのトークンは入力しません。自分で運用する場合は [Botのセットアップ](Bot/README.md) を参照してください。
 
 「サーバー」で接続先を選び、名前の横の★をタップすると、そのサーバーのお気に入りに追加されます。「ホーム」で取得先を切り替えると、別サーバーやLanyardのお気に入りも表示できます。公開サーバーの匿名メンバーには★を付けられません。
+
+「ウィジェット」タブの「既定のサーバー」はサーバータブと、接続先を固定していないサーバー・通話ウィジェットに反映されます。ホームの取得先は別に選べます。
 
 ### ウィジェットを追加する
 
