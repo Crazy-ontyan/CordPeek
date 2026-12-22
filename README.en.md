@@ -35,6 +35,7 @@ An unofficial iPhone widget for public Discord activity and server information.
 - With the bot connected, search all members in Servers, including offline users. Bots appear separately. Long names end in an ellipsis to leave room for status and activity.
 - The bot supplies server icons and banners. The Servers tab and widgets show static banners. Missing banners use a solid color. Missing icons use initials.
 - The app and widgets show Discord avatar decorations as still images. When connected to the bot, server-specific decorations take priority. If a decoration is missing or unavailable, the avatar appears on its own.
+- Static profile banners appear above each Home activity card’s details, behind the name in small and medium Activity widgets, and behind each member’s row in large widgets. Server-specific banners take priority. Missing images leave a solid background. The bot caches global banner results for five minutes, so changes appear on the next refresh after that cache expires.
 - Favorites also support streaming, watching, listening, competing and custom statuses.
 - Online members (including idle and busy) appear first. Favorites lead each group. Small server widgets show online avatars.
 - Choose **System**, **Light**, or **Dark** in **Settings → Theme**. The app remembers your choice across launches. Widgets keep their dark appearance and can each use English or Japanese.
@@ -58,13 +59,13 @@ Captured with Build 12 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.8.5 · Build 18](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51064178794)** · [SHA-256](docs/build-18.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/95af4c6b159f911092612199165544514b9c963a)
+**[v0.8.6 · Build 19](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51066447406)** · [SHA-256](docs/build-19.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/fd072a2056fb925fdff0e23e5743a7f169c48b8c)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 18 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 19 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 18 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 19 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
