@@ -2,7 +2,17 @@ import Foundation
 import ImageIO
 
 struct Presence: Decodable {
-    struct User: Decodable { let id, username: String; let global_name, avatar: String? }
+    struct User: Decodable {
+        let id, username: String
+        let global_name, avatar: String?
+        var avatar_url: String? = nil
+        var avatar_decoration_data: AvatarDecoration? = nil
+
+        var avatarSource: AvatarSource {
+            let url = avatar_url ?? avatar.map { "https://cdn.discordapp.com/avatars/\(id)/\($0).png?size=128" }
+            return AvatarSource(url: url, decoration: avatar_decoration_data)
+        }
+    }
     struct Times: Decodable, Equatable {
         let start, end: Double?
         var begin: Date? { start.map { Date(timeIntervalSince1970: $0 / 1000) } }
@@ -163,7 +173,7 @@ struct Presence: Decodable {
 struct Profile {
     struct Response: Decodable { let data: Presence? }
     var presence: Presence? = nil
-    var image: CGImage? = nil
+    var image: AvatarImages? = nil
     var artworkImages: [URL: CGImage] = [:]
     func artwork(for game: Presence.Game) -> CGImage? {
         game.artworkURL.flatMap { artworkImages[$0] }
@@ -217,8 +227,7 @@ struct Profile {
             // Keep the art tied to the track even when another activity expires.
             let urls = Set(visible.games.prefix(2).compactMap(\.artworkURL)
                          + visible.tracks.prefix(2).compactMap(\.coverURL))
-            let avatarURL = p.discord_user.avatar.map { "https://cdn.discordapp.com/avatars/\(id)/\($0).png?size=128" }
-            async let avatar = Peek.avatar(avatarURL)
+            async let avatar = p.discord_user.avatarSource.load()
             var images: [URL: CGImage] = [:]
             await withTaskGroup(of: (URL, CGImage?).self) { group in
                 for url in urls { group.addTask { (url, await Peek.thumbnail(url)) } }

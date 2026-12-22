@@ -5,14 +5,14 @@ struct MemberAvatar: View {
     let index: Int
     let demo: Bool
     let side: CGFloat
-    @State private var image: CGImage?
+    @State private var image: AvatarImages?
 
     var body: some View {
         Avatar(index: index, photo: image, demo: demo, status: member.status ?? "", side: side)
-            .task(id: member.avatar_url) {
+            .task(id: member.avatarSource) {
                 image = nil
                 guard !demo else { return }
-                let result = await Peek.avatar(member.avatar_url)
+                let result = await member.avatarSource.load()
                 if !Task.isCancelled { image = result }
             }
     }

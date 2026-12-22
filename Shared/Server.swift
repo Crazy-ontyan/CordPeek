@@ -27,6 +27,33 @@ struct Destination {
 }
 
 
+struct AvatarDecoration: Decodable, Hashable {
+    let asset: String?
+
+    var url: URL? {
+        guard let asset, (1...128).contains(asset.utf8.count),
+              asset.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") })
+        else { return nil }
+        return URL(string: "https://cdn.discordapp.com/avatar-decoration-presets/\(asset).png?size=128")
+    }
+}
+
+struct AvatarImages {
+    let base: CGImage?
+    let decoration: CGImage?
+}
+
+struct AvatarSource: Hashable {
+    let url: String?
+    let decoration: AvatarDecoration?
+
+    func load() async -> AvatarImages {
+        async let base = Peek.avatar(url)
+        async let frame = Peek.thumbnail(decoration?.url)
+        return await AvatarImages(base: base, decoration: frame)
+    }
+}
+
 struct Guild: Decodable {
     struct Channel: Decodable { let id, name: String }
     struct Member: Decodable {
@@ -35,6 +62,11 @@ struct Guild: Decodable {
         let game: Game?
         var id: String? = nil
         var bot: Bool? = nil
+        var avatar_decoration_data: AvatarDecoration? = nil
+
+        var avatarSource: AvatarSource {
+            AvatarSource(url: avatar_url, decoration: avatar_decoration_data)
+        }
 
         func starred(in favorites: Set<String>) -> Bool {
             guard bot != true, let id else { return false }
@@ -179,7 +211,7 @@ struct Peek {
     var supportsFavorites = false
     var demo = false
     var rows: [Guild.Member] = []
-    var faces: [Int: CGImage] = [:]
+    var faces: [Int: AvatarImages] = [:]
     var rowActivities: [Int: RosterActivity] = [:]
 
     var musicEnds: [Date] {
@@ -196,7 +228,7 @@ struct Peek {
 
     var channels: [Guild.Channel] = []
     var members: [Guild.Member] = []
-    var summaryFaces: [Int: CGImage] = [:]
+    var summaryFaces: [Int: AvatarImages] = [:]
     var summaryMembers: [Guild.Member] {
         Array(members.lazy.filter { $0.online && $0.bot != true }.prefix(3))
     }
@@ -298,17 +330,17 @@ struct Peek {
                 let visible = Array(item.rows.prefix(min(5, max(0, rowLimit))))
                 let privateSource = item.supportsFavorites ? source : ""
                 async let details = RosterActivity.load(visible, limit: rowLimit, source: privateSource)
-                let urls = Set((summary + visible).compactMap(\.avatar_url))
-                var images: [String: CGImage] = [:]
-                await withTaskGroup(of: (String, CGImage?).self) { group in
-                    for url in urls { group.addTask { (url, await avatar(url)) } }
-                    for await (url, image) in group { images[url] = image }
+                let sources = Set((summary + visible).map(\.avatarSource))
+                var images: [AvatarSource: AvatarImages] = [:]
+                await withTaskGroup(of: (AvatarSource, AvatarImages).self) { group in
+                    for face in sources { group.addTask { (face, await face.load()) } }
+                    for await (face, image) in group { images[face] = image }
                 }
                 for (index, member) in visible.enumerated() {
-                    if let url = member.avatar_url { item.faces[index] = images[url] }
+                    item.faces[index] = images[member.avatarSource]
                 }
                 for (index, member) in summary.enumerated() {
-                    if let url = member.avatar_url { item.summaryFaces[index] = images[url] }
+                    item.summaryFaces[index] = images[member.avatarSource]
                 }
                 item.rowActivities = await details
                 item.icon = await icon

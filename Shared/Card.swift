@@ -6,18 +6,29 @@ let iris = Color(red: 0.48, green: 0.54, blue: 0.89)
 
 struct Face: View {
     let index: Int
-    var image: CGImage? = nil
+    var image: AvatarImages? = nil
     var size: CGFloat = 28
     var body: some View {
+        // Reserve the outer rim for decoration without moving the status badge.
+        let decoration = image?.base == nil ? nil : image?.decoration
+        let diameter = decoration == nil ? size : size / 1.2
         Group {
-            if let image {
-                Image(decorative: image, scale: 1).resizable().scaledToFill()
+            if let base = image?.base {
+                Image(decorative: base, scale: 1).resizable().scaledToFill()
             } else {
                 Image(systemName: "person.fill").resizable().scaledToFit().padding(size * 0.21)
                     .foregroundStyle(.white).background([Color.pink, iris, .purple, .orange, .mint][index % 5])
             }
-        }.frame(width: size, height: size).clipShape(Circle())
-            .overlay(Circle().stroke(surface, lineWidth: 1.5))
+        }.frame(width: diameter, height: diameter).clipShape(Circle())
+            .overlay {
+                if let decoration {
+                    Image(decorative: decoration, scale: 1).resizable().scaledToFit()
+                        .frame(width: size, height: size)
+                } else {
+                    Circle().stroke(surface, lineWidth: 1.5)
+                }
+            }
+            .frame(width: size, height: size)
     }
 }
 

@@ -24,6 +24,7 @@ struct Check {
         precondition(item.partial && item.channels.first?.name == "VC" && item.url == dest.url)
         precondition(LiveWidgetKind.allCases.map(\.rawValue) == ["PeekActivity", "DiscordPeek"])
         try checkWidgetSharing()
+        try checkAvatars()
         try await checkCloud()
         checkRotation()
         var icons = guild
@@ -197,6 +198,30 @@ struct Check {
         precondition(DisplayLanguage.en("日本語", "English") == "English")
         let shortcut = await Peek.load(link, label: "test", shortcut: true)
         precondition(shortcut.url == dest.url && shortcut.name == "test" && shortcut.notice == .shortcut)
+    }
+
+    static func checkAvatars() throws {
+        let fields = """
+        {"id":"123456789012345678","username":"test","avatar":"global",
+         "avatar_url":"https://cdn.discordapp.com/guilds/1/users/2/avatars/local.png?size=128",
+         "avatar_decoration_data":{"asset":"a_456","sku_id":"123"}}
+        """
+        let decoder = JSONDecoder()
+        let member = try decoder.decode(Guild.Member.self, from: Data(fields.utf8))
+        let user = try decoder.decode(Presence.User.self, from: Data(fields.utf8))
+        precondition(member.avatarSource == user.avatarSource)
+        precondition(user.avatarSource.url?.contains("/avatars/local.png") == true)
+        precondition(user.avatarSource.decoration?.url?.absoluteString ==
+                     "https://cdn.discordapp.com/avatar-decoration-presets/a_456.png?size=128")
+        let legacy = #"{"id":"123456789012345678","username":"test","avatar":"global"}"#
+        let plain = try decoder.decode(Presence.User.self, from: Data(legacy.utf8))
+        precondition(plain.avatarSource.url == "https://cdn.discordapp.com/avatars/123456789012345678/global.png?size=128")
+        precondition(plain.avatarSource.decoration == nil)
+        let removed = try decoder.decode(Guild.Member.self, from: Data(#"{"avatar_decoration_data":null}"#.utf8))
+        precondition(removed.avatarSource.decoration == nil)
+        for asset in ["", "../other", "a_test?bad", "https://example.org", String(repeating: "a", count: 129)] {
+            precondition(AvatarDecoration(asset: asset).url == nil)
+        }
     }
 
     static func checkRosterPriority() {

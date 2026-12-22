@@ -2,7 +2,7 @@ import SwiftUI
 
 struct Avatar: View {
     let index: Int
-    let photo: CGImage?
+    let photo: AvatarImages?
     let demo: Bool
     let status: String
     let side: CGFloat
