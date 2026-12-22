@@ -31,7 +31,7 @@ def room(key, visible):
 class TestBot(AioHTTPTestCase):
     async def get_application(self):
         self.member = Obj(
-            id=USER, bot=False, name="test", display_name="テスト", avatar=Asset(),
+            id=USER, bot=False, name="test", display_name="テスト", avatar=Asset(), avatar_decoration=None,
             status=discord.Status.online, display_avatar=Asset(), voice=Obj(channel=room(1, True)),
             activities=[
                 discord.Activity(name="Game", type=0, application_id=str(OTHER),
@@ -151,6 +151,24 @@ class TestBot(AioHTTPTestCase):
         self.member.voice.channel = room(2, False)
         data = await (await self.get(f"/v1/guilds/{GUILD}")).json()
         self.assertIsNone(data["members"][0]["channel_id"])
+
+    async def test_avatar_decoration(self):
+        async def check(expected):
+            roster = await (await self.get(f"/v1/guilds/{GUILD}")).json()
+            profile = await (await self.get(f"/v1/users/{USER}")).json()
+            for item in (roster["members"][0], profile["data"]["discord_user"]):
+                self.assertEqual(item["avatar_url"], "https://cdn.discordapp.com/avatars/test.png")
+                self.assertEqual(item["avatar_decoration_data"], expected)
+
+        await check(None)
+        self.member.avatar_decoration = discord.Asset._from_avatar_decoration(None, "a_123")
+        await check({"asset": "a_123"})
+        self.member._avatar_decoration_data = {"asset": "a_456", "sku_id": "private"}
+        await check({"asset": "a_456"})
+        self.member._avatar_decoration_data = None
+        await check({"asset": "a_123"})
+        self.member.avatar_decoration = None
+        await check(None)
 
     async def test_icon(self):
         path = f"/v1/guilds/{GUILD}"

@@ -27,6 +27,19 @@ class Settings:
         return cls(int(guild), tuple(initial[:4]))
 
 
+def avatar_fields(member):
+    # discord.py 2.7.1 exposes the global decoration on Member.avatar_decoration.
+    # The server-specific override is only available in the cached member payload.
+    override = getattr(member, "_avatar_decoration_data", None) or {}
+    key = override.get("asset")
+    if not key and member.avatar_decoration:
+        key = member.avatar_decoration.key
+    return {
+        "avatar_url": str(member.display_avatar.with_size(128).with_format("png")),
+        "avatar_decoration_data": {"asset": key} if key else None,
+    }
+
+
 def presence(member):
     activities = []
     track = None
@@ -67,7 +80,8 @@ def presence(member):
     return {
         "discord_user": {"id": str(member.id), "username": member.name,
                          "global_name": member.display_name,
-                         "avatar": member.avatar.key if member.avatar else None},
+                         "avatar": member.avatar.key if member.avatar else None,
+                         **avatar_fields(member)},
         "discord_status": str(member.status),
         "activities": activities, "listening_to_spotify": track is not None, "spotify": track,
     }
@@ -90,7 +104,7 @@ def server(guild):
                      and a.name), None) if member.status != discord.Status.offline else None
         members.append({"id": str(member.id), "bot": member.bot,
                         "username": member.display_name, "status": str(member.status),
-                        "avatar_url": str(member.display_avatar.with_size(128).with_format("png")),
+                        **avatar_fields(member),
                         "channel_id": str(room) if room in channels else None,
                         "game": {"name": game} if game else None})
     members.sort(key=lambda m: (m["bot"], m["status"] == "offline", m["username"].casefold()))
@@ -140,6 +154,11 @@ class Gateway(discord.Client):
 
     async def on_member_update(self, before, after):
         self.changed(after)
+
+    async def on_user_update(self, before, after):
+        guild = self.get_guild(self.settings.guild)
+        if guild:
+            self.changed(guild.get_member(after.id))
 
     async def on_member_join(self, member):
         self.changed(member)
