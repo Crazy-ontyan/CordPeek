@@ -5,6 +5,7 @@ import Security
 struct CloudRoute: Codable, Equatable {
     let origin: String
     let key: String
+    var backup: String? = nil
 
     static func account(_ url: URL) -> String? {
         guard url.scheme == "https", url.user == nil, url.password == nil, url.fragment == nil,
@@ -111,6 +112,16 @@ enum BotTransport {
         return route
     }
 
+    static func migratedAPI(_ raw: String) -> String {
+        guard let old = URL(string: raw), old.host?.hasSuffix(".ts.net") == true,
+              let previous = CloudKeychain.read(old), let link = Registration(previous.origin),
+              previous.request(URLRequest(url: old.deletingLastPathComponent().appendingPathComponent("config"))) != nil,
+              let host = old.host else { return raw }
+        let migrated = CloudRoute(origin: link.origin, key: previous.key, backup: "https://" + host)
+        guard CloudKeychain.save(migrated, for: link.base) else { return raw }
+        return link.base.appendingPathComponent("guilds").absoluteString
+    }
+
     static func data(for request: URLRequest) async throws -> Result {
         let route = request.url.flatMap { CloudKeychain.read($0) }
         return try await send(request, route: route, using: direct)
@@ -118,14 +129,25 @@ enum BotTransport {
 
     static func send(_ original: URLRequest, route: CloudRoute?,
                      using fetch: (URLRequest) async throws -> Result) async throws -> Result {
-        if let cloud = route?.request(original) {
+        if let route, let cloud = route.request(original) {
+            let backup = route.backup.flatMap { raw -> URLRequest? in
+                guard let link = Registration(raw), link.base.host?.hasSuffix(".ts.net") == true,
+                      link.origin == raw, link.invite == nil, let url = cloud.url,
+                      let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                      let target = URL(string: raw + parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?" + $0 } ?? ""))
+                else { return nil }
+                return URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: original.timeoutInterval)
+            }
+            let canRetry = cloud.url != original.url || backup != nil
             do {
                 let result = try await fetch(cloud)
                 let status = result.1.statusCode
-                if cloud.url == original.url || (status != 429 && status < 500) { return result }
+                if !canRetry || (status != 429 && status < 500) { return result }
             } catch {
-                if cloud.url == original.url || (error as? URLError)?.code == .cancelled || error is CancellationError { throw error }
+                if !canRetry || (error as? URLError)?.code == .cancelled || error is CancellationError { throw error }
             }
+            try Task.checkCancellation()
+            if let backup { return try await fetch(backup) }
         }
         try Task.checkCancellation()
         // Never attach the bearer key to a fallback request.

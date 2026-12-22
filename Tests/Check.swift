@@ -308,6 +308,16 @@ struct Check {
                        "https://bot.example.workers.dev/path", "https://user@bot.example.workers.dev"] {
             precondition(CloudRoute(origin: origin, key: key).request(original) == nil)
         }
+        var migrated = route
+        migrated.backup = "https://device.example.ts.net"
+        let primary = URLRequest(url: cloud.url!)
+        var requests = [URLRequest]()
+        _ = try await BotTransport.send(primary, route: migrated) { request in
+            requests.append(request)
+            return (Data(), HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+        }
+        precondition(requests.count == 2 && requests.last?.url == original.url)
+        precondition(requests.last?.value(forHTTPHeaderField: "Authorization") == nil)
         for status in [200, 401, 429, 502, -1] {
             var calls = 0
             _ = try await BotTransport.send(original, route: route) { request in

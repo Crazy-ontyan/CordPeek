@@ -47,7 +47,7 @@ struct BotConfig: Decodable {
         if http.statusCode == 401 || http.statusCode == 403 { throw BotTransport.Failure.unauthorized }
         if http.statusCode == 409 { throw Failure.members }
         if http.statusCode == 503 { throw Failure.offline }
-        guard http.statusCode == 200, data.count < 16384,
+        guard http.statusCode == 200, data.count < 256 * 1024,
               let config = try? JSONDecoder().decode(Self.self, from: data), config.valid
         else { throw Failure.incompatible }
         return config

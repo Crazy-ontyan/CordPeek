@@ -93,6 +93,7 @@ for lang in ja en; do
                 sleep 1
             done
             if [[ -s "$container/Documents/cover.png" ]]; then
+                mv "$container/Documents/channels.png" "$out/channels-$lang.png"
                 mv "$container/Documents/cover.png" "$out/cover-$lang.png"
             else
                 echo "::warning::No widget cover exported for $lang"

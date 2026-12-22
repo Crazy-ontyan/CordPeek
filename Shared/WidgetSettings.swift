@@ -44,7 +44,10 @@ struct WidgetSettings: Codable, Equatable {
 
     func scope(_ id: String?, forActivity: Bool = false) -> WidgetSettings? {
         guard let book else { return id == nil ? self : nil }
-        if forActivity && id == nil { return self }
+        if forActivity && id == nil {
+            if let provider = book.provider { return scope(provider.id, forActivity: true) }
+            return self
+        }
         if forActivity && id == "lanyard" {
             return WidgetSettings(favorites: book.lanyard, source: "", first: "", second: "", serverSource: "",
                                   label: "", filter: "", shortcut: false, language: language, names: book.lanyardNames)
@@ -74,7 +77,7 @@ struct WidgetSettings: Codable, Equatable {
     }
 
     func server(second useSecond: Bool) -> WidgetInput {
-        if useSecond, let match = book?.servers.first(where: { $0.target == second && $0.guildAPI != serverSource || $0.target == second && second != first }) {
+        if useSecond, let match = book?.servers.first(where: { $0.target == second && ($0.guildAPI != serverSource || second != first) }) {
             return WidgetInput(second, fallback: match.guildAPI)
         }
         return useSecond ? WidgetInput(second) : WidgetInput(first, fallback: serverSource)

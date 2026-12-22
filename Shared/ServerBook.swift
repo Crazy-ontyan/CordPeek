@@ -80,7 +80,12 @@ struct ServerBook: Codable, Equatable {
 
     static let storageKey = "CordPeek.book.v2"
     static func load(_ defaults: UserDefaults = .standard) -> Self {
-        if let data = defaults.data(forKey: storageKey), let book = try? JSONDecoder().decode(Self.self, from: data) { return book }
+        if let data = defaults.data(forKey: storageKey), var saved = try? JSONDecoder().decode(Self.self, from: data) {
+            for i in saved.servers.indices {
+                saved.servers[i].guildAPI = BotTransport.migratedAPI(saved.servers[i].guildAPI)
+            }
+            return saved
+        }
         var book = ServerBook()
         func value(_ key: String) -> String { defaults.string(forKey: key) ?? "" }
         let ids = ActivityList.ids(value("groupIDs").isEmpty ? value("user") : value("groupIDs"))
@@ -88,7 +93,7 @@ struct ServerBook: Codable, Equatable {
         let serverAPI = value("serverSource")
         let linked = BotConfig.linked(serverSource: serverAPI, source: api) && !value("target").isEmpty
         if !value("target").isEmpty {
-            let first = ServerRecord(target: value("target"), title: value("label"), guildAPI: serverAPI,
+            let first = ServerRecord(target: value("target"), title: value("label"), guildAPI: BotTransport.migratedAPI(serverAPI),
                                      filter: value("filter"), shortcut: defaults.bool(forKey: "shortcut"),
                                      favorites: linked ? ids : [])
             book.update(first)

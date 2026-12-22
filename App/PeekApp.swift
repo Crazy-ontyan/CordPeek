@@ -131,10 +131,11 @@ extension ServerRecord {
 }
 
 enum Editor: String, Identifiable {
-    case friends, servers, add, inbox
+    case friends, servers, add, inbox, lanyard
     var id: String { rawValue }
     func title(_ l: DisplayLanguage) -> String {
         switch self {
+        case .lanyard: return "Lanyard"
         case .friends: return l("お気に入りを編集", "Edit Favorites")
         case .servers: return l("サーバーを管理", "Manage Servers")
         case .add: return l("サーバーを追加", "Add Server")
@@ -248,6 +249,7 @@ struct RootView: View {
         }
         .sheet(item: $editor) { kind in
             switch kind {
+            case .lanyard: LanyardEditor(l: l, book: $book)
             case .friends: LanyardEditor(l: l, book: $book, legacy: book.activity == "legacy")
             case .servers: ServerManager(l: l, book: $book)
             case .add: BotSetup(l: l, book: $book)

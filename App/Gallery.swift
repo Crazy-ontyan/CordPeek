@@ -19,12 +19,11 @@ struct Gallery: View {
     @State private var copied = ""
     @State private var person = 0
     @State private var page = 0
-    @State private var serverIndex = 0
 
     private var idList: [String] { ActivityList.ids(ids) }
     private var pageCount: Int { (idList.count + ActivityList.limit - 1) / ActivityList.limit }
     private var target: String {
-        if kind == 1 { return serverIndex == 1 && !second.isEmpty && layout != .pair ? second : first }
+        if kind == 1 { return first }
         if size == 2 { return ActivityList.page(idList, index: page).joined(separator: ",") }
         return idList.indices.contains(person) ? idList[person] : idList.first ?? ""
     }
@@ -33,13 +32,13 @@ struct Gallery: View {
         return target == first ? serverSource : ""
     }
     private var small: Bool { kind == 0 ? size == 0 : kind == 1 && layout.small }
-    private var large: Bool { kind == 0 ? size == 2 : kind == 2 || layout == .roster }
+    private var large: Bool { kind == 0 ? size == 2 : kind == 2 || (kind == 1 && layout == .roster) }
 
     @ViewBuilder private func preview(_ now: Date) -> some View {
         if (kind == 0 && library.people.profiles.isEmpty) || (kind == 1 && library.servers.isEmpty) {
-            Label(kind == 0 && BotConfig.linked(serverSource: serverSource, source: source)
-                  ? l("サーバーで☆を選択", "Star a member in Servers")
-                  : l("IDを追加してください", "Add an ID"), systemImage: "plus.circle")
+            Label(kind == 1 ? l("サーバーを追加", "Add a server") :
+                    (book.provider != nil ? l("サーバーで☆を選択", "Star a member in Servers") :
+                     l("Lanyardにユーザーを追加", "Add a Lanyard user")), systemImage: "plus.circle")
                 .multilineTextAlignment(.center).padding().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.cell)
         } else if kind == 2 {
             InboxPreview(l: l, book: book)
@@ -57,8 +56,7 @@ struct Gallery: View {
             }
         } else {
             let servers = library.servers
-            let index = layout == .pair || !servers.indices.contains(serverIndex) ? 0 : serverIndex
-            let item = servers.indices.contains(index) ? servers[index] : Peek.sample
+            let item = servers.first ?? Peek(name: "CordPeek", notice: .setup)
             let other = servers.count > 1 ? servers[1] : Peek(name: "Discord", notice: .invalid)
             Card(item: item, second: other, layout: layout, l: l, date: now)
         }
@@ -86,6 +84,7 @@ struct Gallery: View {
                     Text(l("受信箱", "Inbox")).tag(2)
                 }.pickerStyle(.segmented)
                 if kind == 0 {
+                    if !book.servers.filter(\.bot).isEmpty { SourcePicker(l: l, book: $book) }
                     Picker(l("サイズ", "Size"), selection: $size) {
                         Text(l("小", "Small")).tag(0)
                         Text(l("中", "Medium")).tag(1)
@@ -167,7 +166,6 @@ struct Gallery: View {
                                 Text(l("サーバーを追加すると、アプリの設定を使います。オンラインを優先し、同じ区分では★を先に表示します。",
                                        "Add Servers to use the app’s settings. Online members come first, with favorites first within each group."))
                                 if layout == .pair { Text(l("小サイズの編集で「2件表示」をオンにします。", "Enable Two Servers on a small widget.")) }
-                                else if serverIndex == 1 { Text(l("ウィジェットの編集で「2件目を表示」をオンにします。", "Enable Show Second Server in Edit Widget.")) }
                             }
                         } else {
                             Label(l("共有設定を確認", "Check sharing"), systemImage: "exclamationmark.triangle").cordFont(.headline)
@@ -180,7 +178,7 @@ struct Gallery: View {
                                        "Turn off Sync with App in Edit Widget, then paste the copied value into the ID field."))
                                 copyButton(WidgetInput.copy(target, source: endpoint), l("設定をコピー", "Copy Settings"))
                                 if kind == 1 && layout == .pair && !second.isEmpty {
-                                    copyButton(second, l("2件目をコピー", "Copy Second Server"))
+                                    copyButton(WidgetInput.copy(second, source: book.other?.guildAPI ?? ""), l("2件目をコピー", "Copy Second Server"))
                                 }
                             }
                         }
@@ -190,7 +188,6 @@ struct Gallery: View {
             }.padding(18)
         }.background(Ink.canvas).toolbar(.hidden, for: .navigationBar)
             .onChange(of: ids) { _,_ in person = 0; page = 0 }
-            .onChange(of: second) { _,_ in serverIndex = 0 }
             .onChange(of: target) { _,_ in copied = "" }
     }
 }
@@ -256,7 +253,7 @@ struct Preferences: View {
             }.listRowBackground(Ink.cell)
             Section {
                 SourcePicker(l: l, book: $book)
-                Button { book.activity = ""; editor = .friends } label: {
+                Button { editor = .lanyard } label: {
                     Label(l("LanyardのユーザーIDを管理", "Manage Lanyard user IDs"), systemImage: "person.2")
                 }
                 if book.activity == "legacy" { Button(l("以前のAPIを管理", "Manage previous API")) { editor = .friends } }
