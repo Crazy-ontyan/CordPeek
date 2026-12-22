@@ -18,6 +18,14 @@ s = s.replace("@State private var selected = CordTab.home",
               '@State private var selected = CordTab(rawValue: UserDefaults.standard.integer(forKey: "previewTab")) ?? .home')
 s = s.replace("RootView().onOpenURL", 'RootView().task { if UserDefaults.standard.bool(forKey: "exportCover") { try? await renderReadmeCover() } }.onOpenURL')
 p.write_text(s)
+# Give one demo profile a banner in the temporary build. Other rows exercise
+# the plain fallback, and the screenshots never need a real Discord account.
+p = Path("Shared/Activity.swift")
+s = p.read_text()
+anchor = "listening_to_spotify: true), demo: true)"
+assert s.count(anchor) == 1
+p.write_text("import UIKit\n" + s.replace(anchor,
+    'listening_to_spotify: true), banner: UIImage(named: "NightRidge")?.cgImage, demo: true)'))
 # Exercise long display names without changing the app's bundled sample profiles.
 for path in ("Shared/Activity.swift", "Shared/Server.swift"):
     p = Path(path)
