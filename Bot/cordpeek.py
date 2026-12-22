@@ -5,11 +5,12 @@ import logging
 import os
 import re
 import secrets
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import discord
-from aiohttp import web
+from aiohttp import ClientError, web
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,43 @@ def avatar_fields(member):
     }
 
 
-def presence(member):
+class ProfileBanners:
+    """Share bounded REST lookups across the app, widgets and both listeners."""
+    def __init__(self, client):
+        self.client = client
+        self.cache = {}
+        self.pending = {}
+        self.slots = asyncio.Semaphore(4)
+
+    async def fetch(self, uid):
+        async with self.slots:
+            user = await self.client.fetch_user(uid)
+            return user.banner.key if user.banner else None
+
+    async def refresh(self, uid):
+        try:
+            key = await asyncio.wait_for(self.fetch(uid), timeout=1.5)
+            ttl = 300
+        except (discord.DiscordException, ClientError, OSError, asyncio.TimeoutError):
+            # Optional artwork must never make an activity unavailable.
+            key, ttl = None, 30
+        finally:
+            self.pending.pop(uid, None)
+        if len(self.cache) >= 512:
+            self.cache.pop(next(iter(self.cache)))
+        self.cache[uid] = (time.monotonic() + ttl, key)
+        return key
+
+    async def get(self, uid):
+        expires, key = self.cache.get(uid, (0, None))
+        if expires > time.monotonic():
+            return key
+        if uid not in self.pending:
+            self.pending[uid] = asyncio.create_task(self.refresh(uid))
+        return await asyncio.shield(self.pending[uid])
+
+
+def presence(member, global_banner=None):
     activities = []
     track = None
     for activity in member.activities:
@@ -77,9 +114,12 @@ def presence(member):
         if info.get("application_id"):
             item["application_id"] = str(info["application_id"])
         activities.append(item)
+    banner = member.guild_banner
     return {
         "discord_user": {"id": str(member.id), "username": member.name,
                          "global_name": member.display_name,
+                         "banner": banner.key if banner else global_banner,
+                         "banner_guild_id": str(member.guild.id) if banner else None,
                          "avatar": member.avatar.key if member.avatar else None,
                          **avatar_fields(member)},
         "discord_status": str(member.status),
@@ -164,6 +204,8 @@ class Gateway(discord.Client):
         self.changed(member)
 
     async def on_member_remove(self, member):
+        if member.guild.id == self.settings.guild:
+            self.banners.cache.pop(member.id, None)
         self.changed(member)
 
     async def on_voice_state_update(self, member, before, after):
@@ -212,6 +254,7 @@ def api(client, settings, login, pairing=None, *, cloud=False):
     app = web.Application()
     if not cloud:
         client.settings = settings
+        client.banners = ProfileBanners(client)
         client.changes = {"users": Changes(), "guilds": Changes()}
 
     def reply(data, status=200, topic=None):
@@ -251,7 +294,16 @@ def api(client, settings, login, pairing=None, *, cloud=False):
         elif re.fullmatch(r"[1-9][0-9]{14,19}", key):
             member = guild.get_member(int(key))
             if member and not member.bot:
-                return reply({"success": True, "data": presence(member)}, topic="users")
+                banner = None
+                if not member.guild_banner:
+                    banner = await client.banners.get(member.id)
+                    # Recheck access and snapshot presence after the REST call.
+                    if not client.connected or client.get_guild(settings.guild) is not guild or guild.unavailable or not guild.me:
+                        return reply({"error": "gateway_or_guild_unavailable"}, 503)
+                    member = guild.get_member(int(key))
+                    if not member or member.bot:
+                        return reply({"error": "not_found"}, 404)
+                return reply({"success": True, "data": presence(member, banner)}, topic="users")
         return reply({"error": "not_found"}, 404)
 
     if not cloud:

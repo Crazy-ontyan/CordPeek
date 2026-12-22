@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from unittest.mock import AsyncMock
 from types import SimpleNamespace as Obj
 from copy import copy
 
@@ -31,6 +32,7 @@ def room(key, visible):
 class TestBot(AioHTTPTestCase):
     async def get_application(self):
         self.member = Obj(
+            guild=Obj(id=GUILD), guild_banner=None,
             id=USER, bot=False, name="test", display_name="テスト", avatar=Asset(), avatar_decoration=None,
             status=discord.Status.online, display_avatar=Asset(), voice=Obj(channel=room(1, True)),
             activities=[
@@ -54,6 +56,7 @@ class TestBot(AioHTTPTestCase):
                     voice_channels=[room(1, True), room(2, False)],
                     members=self.members.values(), get_member=self.members.get)
         self.gateway = Obj(connected=True, get_guild=lambda key: guild if key == GUILD else None)
+        self.gateway.fetch_user = AsyncMock(return_value=Obj(banner=None))
         self.pair = Pairing("https://bot.example.workers.dev", "a" * 64)
         return api(self.gateway, Settings.parse(str(GUILD), str(USER)), "alice@example.org", self.pair)
 
@@ -169,6 +172,55 @@ class TestBot(AioHTTPTestCase):
         await check({"asset": "a_123"})
         self.member.avatar_decoration = None
         await check(None)
+
+    async def test_profile_banners(self):
+        path = f"/v1/users/{USER}"
+        fetch = self.gateway.fetch_user
+        fetch.return_value = Obj(banner=Obj(key="a_global"))
+
+        async def profile():
+            return (await (await self.get(path)).json())["data"]["discord_user"]
+
+        await self.get(f"/v1/guilds/{GUILD}")
+        self.member.guild_banner = Obj(key="custom")
+        user = await profile()
+        self.assertEqual((user["banner"], user["banner_guild_id"]), ("custom", str(GUILD)))
+        fetch.assert_not_awaited()
+        self.member.guild_banner = None
+        first, second = await asyncio.gather(profile(), profile())
+        self.assertEqual(first, second)
+        self.assertEqual((first["banner"], first["banner_guild_id"]), ("a_global", None))
+        self.assertEqual(await profile(), first)
+        fetch.assert_awaited_once_with(USER)
+        self.member.guild_banner = Obj(key="new")
+        self.assertEqual((await profile())["banner"], "new")
+        self.member.guild_banner = None
+        self.gateway.banners.cache[USER] = (0, "a_global")
+        fetch.return_value = Obj(banner=None)
+        self.assertIsNone((await profile())["banner"])
+        self.assertIsNone((await profile())["banner"])
+        self.assertEqual(fetch.await_count, 2)
+
+    async def test_profile_banner_unavailable(self):
+        self.gateway.fetch_user.side_effect = asyncio.TimeoutError()
+        for _ in range(2):
+            response = await self.get(f"/v1/users/{USER}")
+            data = (await response.json())["data"]
+            self.assertIsNone(data["discord_user"]["banner"])
+            self.assertEqual(data["spotify"]["song"], "Test")
+        self.gateway.fetch_user.assert_awaited_once_with(USER)
+
+    async def test_profile_banner_access(self):
+        await self.get(f"/v1/users/{OTHER+7}")
+        await self.get(f"/v1/users/{OTHER+10}")
+        self.gateway.fetch_user.assert_not_awaited()
+
+        async def departed(uid):
+            self.members.pop(uid)
+            return Obj(banner=Obj(key="unavailable"))
+
+        self.gateway.fetch_user.side_effect = departed
+        self.assertEqual((await self.get(f"/v1/users/{USER}")).status, 404)
 
     async def test_icon(self):
         path = f"/v1/guilds/{GUILD}"
