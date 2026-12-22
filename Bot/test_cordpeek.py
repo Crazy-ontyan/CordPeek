@@ -7,7 +7,7 @@ from copy import copy
 import discord
 from aiohttp.test_utils import AioHTTPTestCase, TestClient, TestServer
 
-from cordpeek import Gateway, Pairing, Settings, api, presence
+from cordpeek import redeem, Gateway, Pairing, Settings, api, presence
 
 GUILD = 123456789012345678
 USER = 234567890123456789
@@ -273,6 +273,62 @@ class TestBot(AioHTTPTestCase):
         self.gateway.connected = False
         for path in ["/health", "/v1/config", f"/v1/users/{USER}", f"/v1/guilds/{GUILD}"]:
             self.assertEqual((await self.get(path)).status, 503)
+
+    async def test_inbox(self):
+        guild = self.gateway.get_guild(GUILD)
+        guild.id = GUILD
+        permission = Obj(view_channel=True, read_message_history=True)
+        room_id = OTHER
+        async def history(*, limit):
+            self.assertEqual(limit, 30)
+            yield Obj(id=USER, author=Obj(display_name="Demo"), created_at=Obj(timestamp=lambda: 1111),
+                      clean_content="x"*900, mentions=[Obj(id=USER)], attachments=[], is_system=lambda: False)
+        room = Obj(id=room_id, name="general", history=history, is_nsfw=lambda: False,
+                   permissions_for=lambda _: permission)
+        guild.text_channels = [room]
+        url = f"/v1/inbox/{room_id}"
+        self.assertEqual((await self.get(url)).status, 404)
+        settings = Settings(GUILD, inbox=True)
+        app = api(self.gateway, settings, None, self.pair, cloud=True)
+        auth = {"Authorization": "Bearer " + self.pair.key}
+        async with TestClient(TestServer(app)) as remote:
+            self.assertEqual((await remote.get(url)).status, 401)
+            data = await (await remote.get("/v1/config", headers=auth)).json()
+            self.assertEqual(data["inbox_channels"], [{"id": str(room_id), "name": "general"}])
+            post = (await (await remote.get(url, headers=auth)).json())["posts"][0]
+            self.assertEqual(len(post["text"]), 500)
+            self.assertEqual(post["mentions"], [str(USER)])
+            self.assertEqual((await remote.get(f"/v1/inbox/{USER}", headers=auth)).status, 404)
+            permission.read_message_history = False
+            self.assertEqual((await remote.get(url, headers=auth)).status, 404)
+            permission.read_message_history = True
+            room.is_nsfw = lambda: True
+            self.assertEqual((await remote.get(url, headers=auth)).status, 404)
+            room.is_nsfw = lambda: False
+            async def revoked(*, limit):
+                permission.view_channel = False
+                async for item in history(limit=limit):
+                    yield item
+            room.history = revoked
+            self.assertEqual((await remote.get(url, headers=auth)).status, 404)
+        with self.assertRaises(ValueError):
+            Settings.parse(str(GUILD), inbox=True, channels="invalid")
+
+    async def test_invitation_expires_and_cannot_be_replayed(self):
+        import hashlib
+        import tempfile
+        from pathlib import Path
+        import time
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "code"
+            digest = hashlib.sha256(b"a"*64).hexdigest()
+            valid = "Invite " + "a"*64
+            path.write_text("0 " + digest)
+            self.assertFalse(redeem(valid, path))
+            path.write_text(f"{int(time.time())+500} {digest}")
+            self.assertFalse(redeem("Invite " + "b"*64, path))
+            self.assertTrue(redeem(valid, path))
+            self.assertFalse(redeem(valid, path))
 
     async def test_settings(self):
         self.assertEqual(Settings.parse(str(GUILD)).initial_favorites, ())

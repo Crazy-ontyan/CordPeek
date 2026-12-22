@@ -1,12 +1,14 @@
 [Unit]
 Description=CordPeek Discord Gateway
-After=network-online.target tailscaled.service
+After=network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/cordpeek.env
 
 [Service]
 Type=simple
 DynamicUser=yes
+RuntimeDirectory=cordpeek
+RuntimeDirectoryMode=0700
 WorkingDirectory=/opt/cordpeek
 EnvironmentFile=/etc/cordpeek.env
 ExecStart=/opt/cordpeek/.venv/bin/python -B /opt/cordpeek/cordpeek.py

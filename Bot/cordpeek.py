@@ -1,6 +1,7 @@
 """Read-only Discord Gateway bridge. Publish loopback only over a private HTTPS network."""
 import asyncio
 import json
+import hashlib
 import logging
 import os
 import re
@@ -17,15 +18,20 @@ from aiohttp import ClientError, web
 class Settings:
     guild: int
     initial_favorites: tuple[int, ...] = ()
+    inbox: bool = False
+    channels: tuple[int, ...] = ()
 
     @classmethod
-    def parse(cls, guild, users=""):
+    def parse(cls, guild, users="", *, inbox=False, channels=""):
         ids = list(dict.fromkeys(users.replace(",", " ").split()))
         if not re.fullmatch(r"[1-9][0-9]{14,19}", guild):
             raise ValueError("Set GUILD_ID to the numeric Discord server ID.")
         # Older installations supplied a startup list. It is never an access check.
         initial = [int(i) for i in ids if re.fullmatch(r"[1-9][0-9]{14,19}", i)]
-        return cls(int(guild), tuple(initial[:4]))
+        listed = channels.replace(",", " ").split()
+        if channels.strip() and (not listed or not all(re.fullmatch(r"[1-9][0-9]{14,19}", i) for i in listed)):
+            raise ValueError("Check INBOX_CHANNEL_IDS")
+        return cls(int(guild), tuple(initial[:4]), inbox, tuple(map(int, listed)))
 
 
 def avatar_fields(member):
@@ -256,6 +262,47 @@ class Pairing:
         return cls(data["origin"], data["key"])
 
 
+def inbox_channels(guild, settings):
+    if not settings.inbox:
+        return {}
+    result = {}
+    for channel in guild.text_channels:
+        if settings.channels and channel.id not in settings.channels:
+            continue
+        if channel.is_nsfw():
+            continue
+        bot = channel.permissions_for(guild.me)
+        public = channel.permissions_for(guild.default_role)
+        if bot.view_channel and bot.read_message_history and public.view_channel and public.read_message_history:
+            result[channel.id] = channel
+    return result
+
+
+def post(message):
+    return {
+        "id": str(message.id), "author": message.author.display_name,
+        "timestamp": message.created_at.timestamp(),
+        "text": message.clean_content[:500],
+        "attachment": bool(message.attachments),
+        "mentions": [str(user.id) for user in message.mentions],
+    }
+
+
+def redeem(authorization, path=Path("/run/cordpeek/invite")):
+    # Only an operator can create a short-lived invitation. Never log its value.
+    if not re.fullmatch(r"Invite [0-9a-f]{64}", authorization):
+        return False
+    try:
+        expiry, expected = path.read_text().split()
+        digest = hashlib.sha256(authorization[7:].encode()).hexdigest()
+        if not 0 < int(expiry) - time.time() <= 600 or not secrets.compare_digest(expected, digest):
+            return False
+        path.unlink()
+        return True
+    except (ValueError, OSError):
+        return False
+
+
 def api(client, settings, login, pairing=None, *, cloud=False):
     app = web.Application()
     if not cloud:
@@ -270,6 +317,10 @@ def api(client, settings, login, pairing=None, *, cloud=False):
         return web.json_response(data, status=status, headers=headers)
 
     async def get(request):
+        if cloud and request.path == "/v1/enroll":
+            if not pairing or not redeem(request.headers.get("Authorization", "")):
+                return reply({"error": "invalid_invitation"}, 401)
+            return reply({"key": pairing.key})
         if cloud:
             supplied = request.headers.get("Authorization", "").encode()
             if not pairing or not secrets.compare_digest(supplied, ("Bearer " + pairing.key).encode()):
@@ -288,7 +339,30 @@ def api(client, settings, login, pairing=None, *, cloud=False):
         if request.path == "/v1/config":
             valid = [str(i) for i in settings.initial_favorites
                      if (m := guild.get_member(i)) and not m.bot]
-            return reply({"guild_id": str(settings.guild), "user_ids": valid, "name": guild.name})
+            config = {"guild_id": str(settings.guild), "user_ids": valid, "name": guild.name}
+            if settings.inbox:
+                config["inbox_channels"] = [{"id": str(c.id), "name": c.name}
+                                             for c in inbox_channels(guild, settings).values()]
+            return reply(config)
+        if "channel" in request.match_info:
+            cid = request.match_info["channel"]
+            if not re.fullmatch(r"[1-9][0-9]{14,19}", cid):
+                return reply({"error": "not_found"}, 404)
+            channel = inbox_channels(guild, settings).get(int(cid))
+            if channel is None:
+                return reply({"error": "not_found"}, 404)
+            async def recent():
+                return [post(m) async for m in channel.history(limit=30) if not m.is_system()]
+            try:
+                posts = await asyncio.wait_for(recent(), timeout=6)
+            except (discord.Forbidden, discord.NotFound):
+                return reply({"error": "not_found"}, 404)
+            except (discord.DiscordException, ClientError, OSError, asyncio.TimeoutError):
+                return reply({"error": "unavailable"}, 503)
+            if (not client.connected or client.get_guild(settings.guild) is not guild or
+                    guild.unavailable or not guild.me or inbox_channels(guild, settings).get(int(cid)) is not channel):
+                return reply({"error": "not_found"}, 404)
+            return reply({"guild_id": str(guild.id), "channel_id": cid, "name": channel.name, "posts": posts})
         if "topic" in request.match_info:
             topic = request.match_info["topic"]
             revision = await client.changes[topic].wait(request.query.get("after"))
@@ -314,6 +388,9 @@ def api(client, settings, login, pairing=None, *, cloud=False):
 
     if not cloud:
         app.router.add_post("/v1/pair", get)
+    else:
+        app.router.add_post("/v1/enroll", get)
+    app.router.add_get("/v1/inbox/{channel}", get)
     app.router.add_get("/health", get)
     app.router.add_get("/v1/config", get)
     app.router.add_get("/v1/changes/{topic:users|guilds}", get)
@@ -325,11 +402,14 @@ async def main():
     token = os.environ.get("DISCORD_TOKEN", "").strip()
     if not token:
         raise SystemExit("Missing DISCORD_TOKEN")
-    settings = Settings.parse(os.getenv("GUILD_ID", ""), os.getenv("USER_IDS", ""))
+    settings = Settings.parse(os.getenv("GUILD_ID", ""), os.getenv("USER_IDS", ""),
+                              inbox=os.getenv("INBOX_ENABLED") == "1",
+                              channels=os.getenv("INBOX_CHANNEL_IDS", ""))
     login = os.environ.get("TAILSCALE_LOGIN", "").strip()
     if not login:
         raise SystemExit("Missing TAILSCALE_LOGIN")
-    intents = discord.Intents(guilds=True, members=True, presences=True, voice_states=True)
+    intents = discord.Intents(guilds=True, members=True, presences=True, voice_states=True,
+                              message_content=settings.inbox)
     async with Gateway(intents=intents, max_messages=None) as client:
         pairing = Pairing.load()
         runner = web.AppRunner(api(client, settings, login, pairing), access_log=None)
@@ -355,6 +435,6 @@ if __name__ == "__main__":
     except discord.LoginFailure:
         raise SystemExit("Bot login failed. Check DISCORD_TOKEN.") from None
     except discord.PrivilegedIntentsRequired:
-        raise SystemExit("Enable Presence Intent and Server Members Intent on the Bot page.") from None
+        raise SystemExit("Check Presence and Server Members intents, plus Message Content when Inbox is enabled.") from None
     except KeyboardInterrupt:
         pass

@@ -23,7 +23,7 @@ test("Reject unpaired requests and private or unrelated routes before the tunnel
 
 test("Forward only allowed paths, a bearer key and a validated revision", async () => {
   for (const path of ["/health", "/v1/config", "/v1/guilds/123456789012345678",
-    "/v1/users/123456789012345678", "/v1/changes/users?after=" + revision]) {
+    "/v1/users/123456789012345678", "/v1/inbox/123456789012345678", "/v1/changes/users?after=" + revision]) {
     const BOT = { fetch(req) {
       assert.equal(req.url, "http://127.0.0.1:8788" + path)
       assert.deepEqual([...req.headers.keys()], ["authorization"])
@@ -36,4 +36,19 @@ test("Forward only allowed paths, a bearer key and a validated revision", async 
     assert.equal(response.headers.has("Set-Cookie"), false)
     assert.match(response.headers.get("Cache-Control"), /no-store/)
   }
+})
+
+test("Only POST with an invitation reaches the registration verifier", async () => {
+  const url = "https://example.org/v1/enroll"
+  const send = (auth) => new Request(url, {method: "POST", headers: {Authorization: auth}})
+  assert.equal((await worker.fetch(request("/v1/enroll"), env)).status, 404)
+  assert.equal((await worker.fetch(send("Bearer " + key), env)).status, 401)
+  assert.equal((await worker.fetch(request("/v1/inbox/123456789012345678", "Invite " + key), env)).status, 401)
+  let forwarded = false
+  const BOT = { fetch(req) {
+    forwarded = req.method === "POST" && req.headers.get("Authorization") === "Invite " + key
+    return Response.json({}, { status: 401 })
+  } }
+  assert.equal((await worker.fetch(send("Invite " + key), { ...env, BOT })).status, 401)
+  assert.ok(forwarded)
 })
