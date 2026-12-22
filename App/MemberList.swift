@@ -39,6 +39,19 @@ struct FavoriteStar: View {
     }
 }
 
+private struct MemberPlate: View {
+    let source: AvatarSource
+    @State private var image: CGImage?
+    var body: some View {
+        Nameplate(image: image, opacity: 0.32)
+            .task(id: source.plateURL) {
+                image = nil
+                let value = await Peek.thumbnail(source.plateURL, maxPixels: 480)
+                if !Task.isCancelled { image = value }
+            }
+    }
+}
+
 struct MemberList: View {
     let server: Peek
     let l: DisplayLanguage
@@ -129,7 +142,8 @@ struct MemberList: View {
                 if canFavorite, member.bot == false, let id = member.id, Profile.validID(id) {
                     FavoriteStar(id: id, name: member.username ?? id, l: l, favorites: $favorites)
                 }
-            }.padding(12).background(Ink.cell, in: RoundedRectangle(cornerRadius: 16))
+            }.padding(12).background { MemberPlate(source: member.avatarSource) }
+                .background(Ink.cell).clipShape(RoundedRectangle(cornerRadius: 16))
                 .accessibilityElement(children: .contain)
         }
     }

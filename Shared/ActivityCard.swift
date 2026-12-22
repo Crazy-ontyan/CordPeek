@@ -11,13 +11,14 @@ struct ProfileBanner: View {
 }
 
 private struct ActivityBackground: View {
+    @Environment(\.widgetLook) private var look
     let profile: Profile
     var row = false
 
     var body: some View {
-        let base = row ? surface : panel
+        let base = row ? look.theme.bodyColor : look.theme.header
         base.overlay {
-            if let banner = profile.banner {
+            if look.banners, let banner = profile.banner {
                 ProfileBanner(image: banner)
                     .overlay {
                         LinearGradient(colors: [.black.opacity(0.38), .black.opacity(row ? 0.78 : 0.65),
@@ -25,11 +26,12 @@ private struct ActivityBackground: View {
                                        startPoint: .leading, endPoint: .trailing)
                     }
             }
-        }
+        }.overlay { Nameplate(image: profile.image?.plate) }
     }
 }
 
 struct ActivityCard: View {
+    @Environment(\.widgetLook) private var look
     let profile: Profile
     let l: DisplayLanguage
     let date: Date
@@ -42,7 +44,7 @@ struct ActivityCard: View {
     private var detailFont: Font { .cord(size: compact ? 10 : 12) }
 
     private func artwork(_ image: CGImage?, album: Bool) -> some View {
-        Artwork(image: image, album: album, side: compact ? 32 : 38, demo: profile.demo)
+        Group { if look.artwork { Artwork(image: image, album: album, side: compact ? 32 : 38, demo: profile.demo) } }
     }
 
     private func timer(_ start: Date) -> some View {
@@ -58,14 +60,14 @@ struct ActivityCard: View {
             artwork(profile.artwork(for: game), album: false)
             VStack(alignment: .leading, spacing: 1) {
                 Text(game.name).font(titleFont)
-                if compact, let start = game.timestamps?.begin, start <= date {
+                if look.timers, compact, let start = game.timestamps?.begin, start <= date {
                     timer(start)
                 } else if let details = game.details ?? game.state {
                     Text(details).font(detailFont).opacity(0.72)
                 }
             }
             Spacer(minLength: 0)
-            if !compact, let start = game.timestamps?.begin, start <= date {
+            if look.timers, !compact, let start = game.timestamps?.begin, start <= date {
                 timer(start)
             }
         }
@@ -82,7 +84,7 @@ struct ActivityCard: View {
                     }
                 }
                 if compact, let artist = track.artist { Text(artist).font(detailFont).opacity(0.75) }
-                if let start = track.timestamps.begin, let end = track.timestamps.finish, start < end {
+                if look.timers, let start = track.timestamps.begin, let end = track.timestamps.finish, start < end {
                     ProgressView(timerInterval: start...end, countsDown: false,
                                  label: { EmptyView() }, currentValueLabel: { EmptyView() })
                         .progressViewStyle(.linear).tint(.green).frame(height: 5)
@@ -98,20 +100,27 @@ struct ActivityCard: View {
                     Face(index: 1, image: profile.image, size: compact ? 24 : 28)
                         .overlay(alignment: .bottomTrailing) {
                             Circle().fill(["online": Color.green, "idle": .yellow, "dnd": .red][p.discord_status] ?? .gray)
-                                .frame(width: 9, height: 9).overlay(Circle().stroke(panel, lineWidth: 2))
+                                .frame(width: 9, height: 9).overlay(Circle().stroke(look.theme.header, lineWidth: 2))
                         }
                     Text(p.discord_user.global_name ?? p.discord_user.username).font(titleFont)
                         .lineLimit(1).truncationMode(.tail).minimumScaleFactor(1)
                     Spacer(minLength: 0)
                     if profile.demo { Text(l("見本", "Demo")).cordFont(.caption2) }
-                    else if !compact || reload == nil { Text(fetched, style: .time).cordFont(.caption2).opacity(0.7) }
+                    else if !compact || reload == nil { UpdateAge(fetched: fetched, l: l).frame(maxWidth: 76) }
                     if let reload { reload }
                 }.padding(.horizontal, inset).padding(.vertical, 7)
                     .background(ActivityBackground(profile: profile))
+                if compact, !profile.demo, look.updated, reload != nil {
+                    UpdateAge(fetched: fetched, l: l).padding(.horizontal, inset).padding(.top, 2)
+                }
                 let visible = p.display(at: date, limit: 2)
                 VStack(alignment: .leading, spacing: compact ? 8 : 9) {
                     ForEach(visible.games.indices, id: \.self) { i in gameRow(visible.games[i]) }
-                    ForEach(visible.tracks.indices, id: \.self) { i in trackRow(visible.tracks[i]) }
+                    ForEach(visible.tracks.indices, id: \.self) { i in
+                        let track = visible.tracks[i]
+                        if compact { trackRow(track) }
+                        else { Link(destination: track.link(look.music)) { trackRow(track) } }
+                    }
                     ForEach(visible.other.indices, id: \.self) { i in
                         let other = visible.other[i]
                         Label(other.summary, systemImage: other.symbol)
@@ -142,7 +151,7 @@ struct ActivityCard: View {
                         profile.problem?.title(l) ?? "").cordFont(.caption).lineLimit(2)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65).background(surface)
+            .foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.65).background(look.theme.bodyColor)
     }
 }
 
@@ -173,6 +182,7 @@ struct Artwork: View {
 }
 
 struct ActivityListCard: View {
+    @Environment(\.widgetLook) private var look
     let list: ActivityList
     let l: DisplayLanguage
     let date: Date
@@ -187,10 +197,10 @@ struct ActivityListCard: View {
                 if list.profiles.first?.demo == true {
                     Text(l("見本", "Demo")).cordFont(.caption2)
                 } else {
-                    Text(fetched, style: .time).cordFont(.caption2).opacity(0.8)
+                    UpdateAge(fetched: fetched, l: l)
                 }
                 if let reload { reload }
-            }.padding(.horizontal, 16).frame(height: 41).background(panel)
+            }.padding(.horizontal, 16).frame(height: 41).background(look.theme.header)
             let visible = list.onlineFirst
             ForEach(visible.indices, id: \.self) { i in
                 if i > 0 { Color.white.opacity(0.09).frame(height: 1).padding(.leading, 62) }
@@ -200,7 +210,7 @@ struct ActivityListCard: View {
                     .background(ActivityBackground(profile: visible[i].element, row: true))
             }
         }
-        .lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white).background(surface)
+        .lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.white).background(look.theme.bodyColor)
     }
 
     private func problem(_ notice: Notice?) -> String {
@@ -220,7 +230,7 @@ struct ActivityListCard: View {
             Face(index: index + 1, image: profile.image, size: side)
                 .overlay(alignment: .bottomTrailing) {
                     Circle().fill(["online": Color.green, "idle": .yellow, "dnd": .red][status] ?? .gray)
-                        .frame(width: 10, height: 10).overlay(Circle().stroke(surface, lineWidth: 2))
+                        .frame(width: 10, height: 10).overlay(Circle().stroke(look.theme.bodyColor, lineWidth: 2))
                 }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -238,7 +248,7 @@ struct ActivityListCard: View {
                     HStack(spacing: 5) {
                         Image(systemName: "gamecontroller.fill").foregroundStyle(iris).frame(width: 15)
                         Text(game.name)
-                        if let start = game.timestamps?.begin, start <= date {
+                        if look.timers, let start = game.timestamps?.begin, start <= date {
                             Text(start, style: .timer).monospacedDigit().opacity(0.78)
                                 .frame(width: 58, alignment: .leading)
                         }
@@ -246,12 +256,12 @@ struct ActivityListCard: View {
                 }
                 ForEach(visible.tracks.indices, id: \.self) { i in
                     let song = visible.tracks[i]
-                    HStack(spacing: 5) {
+                    Link(destination: song.link(look.music)) { HStack(spacing: 5) {
                         Image(systemName: "music.note").foregroundStyle(.green).frame(width: 15)
                         Text(song.summary).truncationMode(.tail)
-                    }
+                    } }
                     if visible.count == 1 || list.profiles.count < 4 {
-                        if let start = song.timestamps.begin, let end = song.timestamps.finish, start < end {
+                        if look.timers, let start = song.timestamps.begin, let end = song.timestamps.finish, start < end {
                             ProgressView(timerInterval: start...end, countsDown: false,
                                          label: { EmptyView() }, currentValueLabel: { EmptyView() })
                                 .progressViewStyle(.linear).tint(.green).frame(height: 5).padding(.top, 2)
@@ -270,7 +280,7 @@ struct ActivityListCard: View {
                     }
                 }
             }.font(.cord(size: 12)).frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 5) {
+            if look.artwork { HStack(spacing: 5) {
                 ForEach(visible.games.indices, id: \.self) { i in
                     Artwork(image: profile.artwork(for: visible.games[i]),
                             album: false, side: visible.count == 1 ? side : 30, demo: profile.demo, alternate: index == 2)
@@ -279,7 +289,7 @@ struct ActivityListCard: View {
                     Artwork(image: profile.artwork(for: visible.tracks[i]), album: true, side: visible.count == 1 ? side : 30,
                             demo: profile.demo, alternate: index == 1)
                 }
-            }
+            } }
         }.accessibilityElement(children: .combine)
     }
 }

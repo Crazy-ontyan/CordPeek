@@ -44,3 +44,11 @@ enum PeekLayout: Int, CaseIterable, Identifiable {
         }
     }
 }
+
+enum MusicService: String, AppEnum, CaseIterable {
+    case automatic, spotify, apple, youtube
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Open songs in"
+    static let caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .automatic: "Automatic", .spotify: "Spotify", .apple: "Apple Music", .youtube: "YouTube Music"
+    ]
+}

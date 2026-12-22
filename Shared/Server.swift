@@ -42,16 +42,26 @@ struct AvatarDecoration: Decodable, Hashable {
 struct AvatarImages {
     let base: CGImage?
     let decoration: CGImage?
+    let plate: CGImage?
 }
 
 struct AvatarSource: Hashable {
     let url: String?
     let decoration: AvatarDecoration?
+    var nameplate: String? = nil
+    var plateURL: URL? {
+        guard let raw = nameplate, raw.hasPrefix("nameplates/"), raw.hasSuffix("/"),
+              raw.utf8.count <= 200, !raw.contains("//"),
+              raw.allSatisfy({ $0.isASCII && ($0.isNumber || $0.isLetter || "_-/".contains($0)) })
+        else { return nil }
+        return URL(string: "https://cdn.discordapp.com/assets/collectibles/\(raw)static.png")
+    }
 
     func load() async -> AvatarImages {
         async let base = Peek.avatar(url)
         async let frame = Peek.thumbnail(decoration?.url)
-        return await AvatarImages(base: base, decoration: frame)
+        async let plate = Peek.thumbnail(plateURL, maxPixels: 480)
+        return await AvatarImages(base: base, decoration: frame, plate: plate)
     }
 }
 
@@ -60,13 +70,14 @@ struct Guild: Decodable {
     struct Member: Decodable {
         struct Game: Decodable { let name: String? }
         let channel_id, avatar_url, username, status: String?
-        let game: Game?
+        var game: Game?
         var id: String? = nil
         var bot: Bool? = nil
+        var nameplate: String? = nil
         var avatar_decoration_data: AvatarDecoration? = nil
 
         var avatarSource: AvatarSource {
-            AvatarSource(url: avatar_url, decoration: avatar_decoration_data)
+            AvatarSource(url: avatar_url, decoration: avatar_decoration_data, nameplate: nameplate)
         }
 
         func starred(in favorites: Set<String>) -> Bool {
@@ -84,7 +95,7 @@ struct Guild: Decodable {
     let partial: Bool?
     let presence_count: Int
     let channels: [Channel]
-    let members: [Member]
+    var members: [Member]
     var member_favorites: Bool? = nil
     var icon_url: String? = nil
     var banner_url: String? = nil
@@ -175,7 +186,7 @@ struct RosterActivity: Equatable {
               response.statusCode == 200,
               let payload = try? JSONDecoder().decode(Profile.Response.self, from: data),
               let presence = payload.data, presence.discord_user.id == id else { return nil }
-        return select(presence, at: .now)
+        return select(presence.excluding(.current), at: .now)
     }
 
     static func lookups(_ members: [Guild.Member], limit: Int) -> [(Int, String)] {
@@ -233,6 +244,14 @@ struct Peek {
     var summaryMembers: [Guild.Member] {
         Array(members.lazy.filter { $0.online && $0.bot != true }.prefix(3))
     }
+    func voiceParticipants(in room: String? = nil) -> [Guild.Member] {
+        let allowed = Set(channels.map(\.id))
+        return members.filter { member in
+            guard let channel = member.channel_id, allowed.contains(channel) else { return false }
+            return room == nil || room == channel
+        }
+    }
+
     static let sample = Peek(name: "Megabox", online: 3, demo: true)
     static var rosterDemo: Peek {
         var value = sample
@@ -292,7 +311,7 @@ struct Peek {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
-    static func load(_ input: String, label: String, shortcut: Bool, roster: Bool = false, filter: String = "", source: String = "", favorites: Set<String> = [], rowLimit: Int = 5) async -> Peek {
+    static func load(_ input: String, label: String, shortcut: Bool, roster: Bool = false, filter: String = "", source: String = "", favorites: Set<String> = [], rowLimit: Int = 5, voiceRoom: String? = nil) async -> Peek {
         if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return Peek(name: "CordPeek", notice: .setup) }
         guard let dest = Destination(input) else { return Peek(name: "Discord", notice: .invalid) }
         let title = label.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -315,7 +334,11 @@ struct Peek {
             let notice: Notice
             switch response.statusCode {
             case 200:
-                let guild = try JSONDecoder().decode(Guild.self, from: data)
+                var guild = try JSONDecoder().decode(Guild.self, from: data)
+                let excluded = ActivityFilter.current
+                for i in guild.members.indices where excluded.hides(guild.members[i].game?.name ?? "") {
+                    guild.members[i].game = nil
+                }
                 async let icon = thumbnail(guild.iconURL(for: dest.server))
                 async let banner = thumbnail(guild.bannerURL(for: dest.server), maxPixels: 768)
                 var item = make(guild, title: title, url: dest.url)
@@ -325,11 +348,13 @@ struct Peek {
                 item.favorites = item.supportsFavorites ? favorites : []
                 item.members = guild.roster(matching: "", favorites: item.favorites)
                 let summary = item.summaryMembers
-                if roster {
+                if let voiceRoom {
+                    item.rows = item.voiceParticipants(in: voiceRoom.isEmpty ? nil : voiceRoom)
+                } else if roster {
                     item.rows = filter.isEmpty ? item.members : guild.roster(matching: filter, favorites: item.favorites)
                 }
-                let visible = Array(item.rows.prefix(min(5, max(0, rowLimit))))
-                let privateSource = item.supportsFavorites ? source : ""
+                let visible = Array(item.rows.prefix(min(8, max(0, rowLimit))))
+                let privateSource = item.supportsFavorites && voiceRoom == nil ? source : ""
                 async let details = RosterActivity.load(visible, limit: rowLimit, source: privateSource)
                 let sources = Set((summary + visible).map(\.avatarSource))
                 var images: [AvatarSource: AvatarImages] = [:]

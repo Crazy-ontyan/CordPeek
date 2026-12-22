@@ -7,6 +7,12 @@ struct Presence: Decodable {
         let global_name, avatar: String?
         var avatar_url: String? = nil
         var avatar_decoration_data: AvatarDecoration? = nil
+        struct Collectibles: Decodable {
+            struct Plate: Decodable { let asset: String? }
+            let nameplate: Plate?
+        }
+        var collectibles: Collectibles? = nil
+        var nameplate: String? = nil
         var banner: String? = nil
         var banner_guild_id: String? = nil
 
@@ -26,7 +32,8 @@ struct Presence: Decodable {
 
         var avatarSource: AvatarSource {
             let url = avatar_url ?? avatar.map { "https://cdn.discordapp.com/avatars/\(id)/\($0).png?size=128" }
-            return AvatarSource(url: url, decoration: avatar_decoration_data)
+            return AvatarSource(url: url, decoration: avatar_decoration_data,
+                                nameplate: nameplate ?? collectibles?.nameplate?.asset)
         }
     }
     struct Times: Decodable, Equatable {
@@ -104,6 +111,7 @@ struct Presence: Decodable {
         let song, artist: String
         let timestamps: Times
         var album_art_url: String? = nil
+        var track_id: String? = nil
 
         var coverURL: URL? {
             guard let raw = album_art_url, let url = URL(string: raw),
@@ -118,10 +126,35 @@ struct Presence: Decodable {
         let artist: String?
         let timestamps: Times
         let coverURL: URL?
+        let player: String
+        let trackID: String?
+
+        func link(_ service: MusicService = .automatic) -> URL {
+            let app = ActivityFilter.key(player)
+            let provider: MusicService = service != .automatic ? service :
+                (["applemusic", "itunes", "cider"].contains(app) ? .apple :
+                    (app.contains("youtube") || app == "ytmdesktop" ? .youtube : .spotify))
+            if provider == .spotify, let id = trackID, id.count == 22,
+               id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) {
+                return URL(string: "https://open.spotify.com/track/" + id)!
+            }
+            let query = [title, artist].compactMap { $0 }.joined(separator: " ")
+            if provider == .spotify {
+                let encoded = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+                return URL(string: "https://open.spotify.com/search/" + encoded)!
+            }
+            let apple = provider == .apple
+            var url = URLComponents(string: apple ? "https://music.apple.com/search" : "https://music.youtube.com/search")!
+            url.queryItems = [URLQueryItem(name: apple ? "term" : "q", value: query)]
+            return url.url!
+        }
+
 
         var summary: String { artist.map { title + " · " + $0 } ?? title }
 
-        init?(title: String?, artist: String?, timestamps: Times?, coverURL: URL?) {
+        init?(title: String?, artist: String?, timestamps: Times?, coverURL: URL?, player: String = "Spotify", trackID: String? = nil) {
+            self.player = player
+            self.trackID = trackID
             func clean(_ raw: String?) -> String? {
                 guard let raw else { return nil }
                 let text = raw.split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -141,6 +174,14 @@ struct Presence: Decodable {
     let activities: [Game]
     let spotify: Track?
     let listening_to_spotify: Bool
+    func excluding(_ filter: ActivityFilter) -> Presence {
+        guard !filter.blocked.isEmpty else { return self }
+        let muted = filter.hides("Spotify")
+        return Presence(discord_user: discord_user, discord_status: discord_status,
+                        activities: activities.filter { $0.type == 4 || !filter.hides($0.name) },
+                        spotify: muted ? nil : spotify, listening_to_spotify: !muted && listening_to_spotify)
+    }
+
     struct Display {
         var games: [Game] = []
         var tracks: [NowPlaying] = []
@@ -156,7 +197,7 @@ struct Presence: Decodable {
         let games = Array(current.filter { $0.type == 0 && !$0.isMusic }.prefix(capacity))
         var tracks: [NowPlaying] = []
         if let spotify = song(at: date), let track = NowPlaying(
-            title: spotify.song, artist: spotify.artist, timestamps: spotify.timestamps, coverURL: spotify.coverURL
+            title: spotify.song, artist: spotify.artist, timestamps: spotify.timestamps, coverURL: spotify.coverURL, trackID: spotify.track_id
         ) {
             tracks.append(track)
         }
@@ -166,7 +207,7 @@ struct Presence: Decodable {
             // Lanyard can send the same Spotify session in both fields.
             if isSpotify && listening_to_spotify && spotify != nil { continue }
             if let track = NowPlaying(title: item.details, artist: item.state,
-                                      timestamps: item.timestamps, coverURL: item.artworkURL) {
+                                      timestamps: item.timestamps, coverURL: item.artworkURL, player: item.name) {
                 if isSpotify { tracks.insert(track, at: 0) }
                 else { tracks.append(track) }
             } else {
@@ -237,7 +278,7 @@ struct Profile {
             case 200: break
             default: return Profile(problem: .failed)
             }
-            guard let p = try JSONDecoder().decode(Response.self, from: data).data,
+            guard let p = try JSONDecoder().decode(Response.self, from: data).data?.excluding(.current),
                   p.discord_user.id == id else { return Profile(problem: .failed) }
             let now = Date()
             let visible = p.display(at: now)

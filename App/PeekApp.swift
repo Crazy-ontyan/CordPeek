@@ -125,6 +125,7 @@ struct RootView: View {
     @StateObject private var library = Library()
     @AppStorage("language") private var language = DisplayLanguage.system
     @AppStorage("appTheme") private var theme = AppTheme.system
+    @AppStorage("excludedApps") private var excluded = ""
     @AppStorage("accent") private var accent = 0
     @AppStorage("groupIDs") private var ids = ""
     @AppStorage("user") private var user = ""
@@ -150,7 +151,7 @@ struct RootView: View {
         return WidgetSettings(favorites: ids, source: source,
                               first: first, second: second, serverSource: serverSource, label: label,
                               filter: filter, shortcut: shortcut, language: language.rawValue,
-                              names: names.isEmpty ? nil : names)
+                              names: names.isEmpty ? nil : names, excluded: excluded)
     }
 
     private func publishSettings(_ value: WidgetSettings) {
@@ -241,6 +242,7 @@ struct RootView: View {
             }
         }
         .onChange(of: widgetSettings, initial: true) { _, settings in publishSettings(settings) }
+        .onChange(of: excluded) { _, _ in peopleRevision += 1; serverRevision += 1 }
         .onChange(of: selected) { _, _ in peopleRevision += 1; serverRevision += 1 }
         .onChange(of: phase) { _, next in
             peopleRevision += 1

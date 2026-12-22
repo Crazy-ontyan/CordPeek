@@ -32,7 +32,7 @@ def room(key, visible):
 class TestBot(AioHTTPTestCase):
     async def get_application(self):
         self.member = Obj(
-            guild=Obj(id=GUILD), guild_banner=None,
+            guild=Obj(id=GUILD), guild_banner=None, collectibles=[],
             id=USER, bot=False, name="test", display_name="テスト", avatar=Asset(), avatar_decoration=None,
             status=discord.Status.online, display_avatar=Asset(), voice=Obj(channel=room(1, True)),
             activities=[
@@ -221,6 +221,18 @@ class TestBot(AioHTTPTestCase):
 
         self.gateway.fetch_user.side_effect = departed
         self.assertEqual((await self.get(f"/v1/users/{USER}")).status, 404)
+
+    async def test_nameplate_and_track(self):
+        self.member.collectibles = [discord.Collectible(state=None, type="nameplate",
+            data={"label": "private", "asset": "nameplates/demo/", "sku_id": "123", "palette": "teal"})]
+        self.member.activities[1] = discord.Spotify(session_id="private", details="Song", state="A",
+                                                    sync_id="a"*22, timestamps={"start": 100, "end": 200})
+        data = presence(self.member)
+        self.assertEqual(data["discord_user"]["nameplate"], "nameplates/demo/")
+        self.assertEqual(data["spotify"]["track_id"], "a"*22)
+        self.assertNotIn("private", str(data))
+        roster = await (await self.get(f"/v1/guilds/{GUILD}")).json()
+        self.assertEqual(roster["members"][0]["nameplate"], "nameplates/demo/")
 
     async def test_icon(self):
         path = f"/v1/guilds/{GUILD}"

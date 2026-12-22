@@ -174,6 +174,8 @@ struct Gallery: View {
 }
 
 struct Preferences: View {
+    @AppStorage("excludedApps") private var excluded = ""
+    @AppStorage("songService") private var service = MusicService.automatic
     @Binding var language: DisplayLanguage
     @Binding var theme: AppTheme
     @Binding var accent: Int
@@ -202,6 +204,21 @@ struct Preferences: View {
                 } label: { Label(l("テーマ", "Theme"), systemImage: "circle.lefthalf.filled") }
                     .pickerStyle(.menu)
             }.listRowBackground(Ink.cell)
+            Section(l("アクティビティ", "Activity")) {
+                Picker(l("曲を開くアプリ", "Open songs in"), selection: $service) {
+                    Text(l("自動", "Automatic")).tag(MusicService.automatic)
+                    Text("Spotify").tag(MusicService.spotify)
+                    Text("Apple Music").tag(MusicService.apple)
+                    Text("YouTube Music").tag(MusicService.youtube)
+                }
+                NavigationLink {
+                    ExclusionEditor(l: l, saved: $excluded, draft: excluded)
+                } label: {
+                    Label(l("非表示にするアプリ", "Hidden apps"), systemImage: "eye.slash")
+                    Spacer()
+                    Text("\(ActivityFilter(excluded).blocked.count)").foregroundStyle(Ink.quiet)
+                }
+            }.listRowBackground(Ink.cell)
             Section(l("管理", "Manage")) {
                 Button(action: connect) { Label(l("Botに接続", "Connect Bot"), systemImage: "network") }
                 Button(action: chooseFavorites) { Label(Editor.friends.title(l), systemImage: "person.2.fill") }
@@ -227,5 +244,24 @@ struct Preferences: View {
                 }
             }.listRowBackground(Ink.cell)
         }.scrollContentBackground(.hidden).background(Ink.canvas).toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+private struct ExclusionEditor: View {
+    let l: DisplayLanguage
+    @Binding var saved: String
+    @State var draft: String
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Form {
+            Section {
+                TextField("Spotify, Visual Studio Code", text: $draft, axis: .vertical)
+                    .lineLimit(4...10).autocorrectionDisabled().textInputAutocapitalization(.never)
+            } footer: {
+                Text(l("Discordに表示されるアプリ名を改行またはカンマで区切ります。アプリとウィジェットの両方に反映されます。",
+                       "Separate Discord app names with commas or new lines. Applies to the app and widgets."))
+            }
+        }.navigationTitle(l("非表示にするアプリ", "Hidden apps"))
+            .toolbar { Button(l("保存", "Save")) { saved = draft; dismiss() } }
     }
 }

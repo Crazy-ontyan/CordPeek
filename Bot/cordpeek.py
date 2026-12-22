@@ -31,11 +31,14 @@ class Settings:
 def avatar_fields(member):
     # discord.py 2.7.1 exposes the global decoration on Member.avatar_decoration.
     # The server-specific override is only available in the cached member payload.
+    plate = next((c.static.key for c in member.collectibles
+                  if c.type == discord.CollectibleType.nameplate), None)
     override = getattr(member, "_avatar_decoration_data", None) or {}
     key = override.get("asset")
     if not key and member.avatar_decoration:
         key = member.avatar_decoration.key
     return {
+        "nameplate": plate,
         "avatar_url": str(member.display_avatar.with_size(128).with_format("png")),
         "avatar_decoration_data": {"asset": key} if key else None,
     }
@@ -98,6 +101,9 @@ def presence(member, global_banner=None):
                    if re.fullmatch(r"spotify:[A-Za-z0-9]+", cover) else None)
             track = {"song": info["details"], "artist": info.get("state") or "",
                      "timestamps": times, "album_art_url": art}
+            track_id = info.get("sync_id") or getattr(activity, "track_id", None)
+            if isinstance(track_id, str) and re.fullmatch(r"[A-Za-z0-9]{22}", track_id):
+                track["track_id"] = track_id
             continue
         name = activity.name
         if kind == 4:

@@ -4,6 +4,7 @@ import Foundation
 enum LiveWidgetKind: String, CaseIterable {
     case activity = "PeekActivity"
     case servers = "DiscordPeek"
+    case voice = "PeekVoice"
 }
 
 struct FavoriteName: Codable, Equatable {
@@ -38,6 +39,7 @@ struct WidgetSettings: Codable, Equatable {
     let language: String
     // Optional for snapshots saved before the widget supported name selection.
     var names: [String: FavoriteName]? = nil
+    var excluded: String? = nil
 
     func activity(large: Bool, position: Int, memberID: String? = nil, largeMemberIDs: [String]? = nil) -> WidgetInput {
         // nil keeps the existing group. An empty individual selection must stay empty.
@@ -186,5 +188,19 @@ extension WidgetSettings {
               let guild = try? JSONDecoder().decode(Guild.self, from: data),
               guild.member_favorites == true else { return [] }
         return Set(guild.members.filter { $0.online && $0.bot != true }.compactMap(\.id))
+    }
+}
+
+struct ActivityFilter {
+    let blocked: Set<String>
+    init(_ text: String) {
+        blocked = Set(text.components(separatedBy: CharacterSet(charactersIn: ",、，;\n\r")).map(Self.key).filter { !$0.isEmpty })
+    }
+    static func key(_ name: String) -> String {
+        name.lowercased().filter { !$0.isWhitespace }
+    }
+    func hides(_ name: String) -> Bool { blocked.contains(Self.key(name)) }
+    static var current: Self {
+        Self(WidgetStore.read()?.excluded ?? UserDefaults.standard.string(forKey: "excludedApps") ?? "")
     }
 }

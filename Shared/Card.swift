@@ -55,13 +55,14 @@ struct ServerIcon: View {
 }
 
 struct ServerBanner: View {
+    @Environment(\.widgetLook) private var look
     let server: Peek
     var fallback: Color = panel
     var dimming: Double = 0
 
     var body: some View {
         fallback.overlay {
-            if let image = server.banner {
+            if look.banners, let image = server.banner {
                 Image(decorative: image, scale: 1).resizable().scaledToFill()
                     .overlay(.black.opacity(dimming))
             }
@@ -70,12 +71,14 @@ struct ServerBanner: View {
 }
 
 struct Card: View {
+    @Environment(\.widgetLook) private var look
     let item: Peek
     var second: Peek = .second
     let layout: PeekLayout
     let l: DisplayLanguage
     var reload: AnyView? = nil
     var date: Date = .now
+    var fetched: Date? = nil
 
     func summary(_ server: Peek) -> some View {
         HStack(spacing: 5) {
@@ -95,13 +98,13 @@ struct Card: View {
                 }
             }.frame(maxWidth: .infinity)
         }.padding(.horizontal, 9).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(surface, in: RoundedRectangle(cornerRadius: 17))
+            .background(look.theme.bodyColor, in: RoundedRectangle(cornerRadius: 17))
             .accessibilityLabel("\(server.name) \(server.online)")
     }
 
     var banner: some View {
         ZStack {
-            ServerBanner(server: item, dimming: 0.38)
+            ServerBanner(server: item, fallback: look.theme.header, dimming: 0.38)
             Text(item.name).cordFont(.headline, weight: .bold).shadow(radius: 4).padding(.horizontal, 8)
         }.frame(maxHeight: .infinity)
     }
@@ -119,9 +122,10 @@ struct Card: View {
                         .foregroundStyle(.mint).font(.cord(size: compact ? 11 : 12, weight: .semibold))
                         .layoutPriority(1)
                 }
+                if let fetched, !item.demo { UpdateAge(fetched: fetched, l: l).frame(maxWidth: 59) }
                 if let reload { reload }
             }.padding(.horizontal, 13).frame(height: compact ? 38 : 50)
-                .background { ServerBanner(server: item, dimming: 0.62) }
+                .background { ServerBanner(server: item, fallback: look.theme.header, dimming: 0.62) }
             if item.rows.isEmpty {
                 Text(item.notice?.title(l) ?? l("該当者なし", "No matches"))
                     .cordFont(.subheadline).frame(maxHeight: .infinity)
@@ -133,7 +137,7 @@ struct Card: View {
                         .overlay(alignment: .bottomTrailing) {
                             Circle().fill(["idle": Color.yellow, "dnd": .red, "online": .green][member.status ?? ""] ?? .gray)
                                 .frame(width: compact ? 10 : 12, height: compact ? 10 : 12)
-                                .overlay(Circle().stroke(surface, lineWidth: 2))
+                                .overlay(Circle().stroke(look.theme.bodyColor, lineWidth: 2))
                         }
                     Text(member.username ?? "—").font(.cord(size: compact ? 13 : 15, weight: .semibold))
                         .lineLimit(1).truncationMode(.tail).minimumScaleFactor(1)
@@ -144,7 +148,7 @@ struct Card: View {
                     }
                     Spacer(minLength: 1)
                     if member.channel_id != nil { Image(systemName: "headphones").font(.caption2) }
-                    if let activity = item.rowActivity(index, at: date) {
+                    if look.activity, let activity = item.rowActivity(index, at: date) {
                         HStack(spacing: 4) {
                             if activity.kind == .music {
                                 Image(systemName: "music.note").accessibilityLabel(l("音楽", "Music"))
@@ -161,6 +165,7 @@ struct Card: View {
                             .foregroundStyle(Color.white.opacity(0.72)).minimumScaleFactor(1).layoutPriority(1)
                     }
                 }.padding(.horizontal, 14).frame(maxHeight: compact ? 44 : 56)
+                    .background { Nameplate(image: item.faces[index]?.plate) }
                     .accessibilityElement(children: .combine)
             }
             if item.rows.count < limit && !item.rows.isEmpty { Spacer(minLength: 0) }
@@ -168,7 +173,7 @@ struct Card: View {
                 Text(item.partial ? l("一部のみ", "Partial list") : l("ほか\(item.rows.count - limit)件", "\(item.rows.count - limit) more"))
                     .cordFont(.caption2).foregroundStyle(.secondary).padding(.bottom, 5)
             }
-        }.background(surface)
+        }.background(look.theme.bodyColor)
     }
 
     var inbox: some View {
@@ -177,8 +182,8 @@ struct Card: View {
                 Text(l("受信箱", "Inbox")).cordFont(.headline)
                 Text(l("見本", "Demo")).cordFont(.caption2).foregroundStyle(iris)
                 Spacer()
-                Text(l("すべて消去", "Clear All")).cordFont(.caption).padding(8).background(surface, in: Capsule())
-            }.padding(12).background(panel)
+                Text(l("すべて消去", "Clear All")).cordFont(.caption).padding(8).background(look.theme.bodyColor, in: Capsule())
+            }.padding(12).background(look.theme.header)
             ForEach(0..<2, id: \.self) { n in
                 VStack(spacing: 8) {
                     HStack {
@@ -201,25 +206,31 @@ struct Card: View {
                 }.padding(.horizontal, 10).frame(maxHeight: .infinity)
             }
             Text(l("ほかに未読5件", "5 more unread")).cordFont(.caption).padding(7)
-                .background(panel, in: Capsule()).padding(.bottom, 10)
-        }.background(surface)
+                .background(look.theme.header, in: Capsule()).padding(.bottom, 10)
+        }.background(look.theme.bodyColor)
     }
 
     var body: some View {
         Group {
             switch layout {
-            case .banner: VStack(spacing: 0) { banner; summary(item) }.background(panel)
-            case .pair: VStack(spacing: 3) { summary(item); summary(second) }.padding(3).background(panel)
+            case .banner: VStack(spacing: 0) { banner; summary(item) }.background(look.theme.header)
+            case .pair: VStack(spacing: 3) { summary(item); summary(second) }.padding(3).background(look.theme.header)
             case .compactRoster: roster(compact: true)
             case .roster: roster(compact: false)
             case .inbox: inbox
             }
         }.foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.62)
+            .overlay(alignment: .topLeading) {
+                if layout.small, let fetched, look.updated, !item.demo {
+                    UpdateAge(fetched: fetched, l: l).padding(3).background(look.theme.header.opacity(0.9), in: Capsule())
+                        .frame(maxWidth: 74, alignment: .leading).padding(4)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if layout.small, let reload { reload.padding(3) }
                 else if layout.small && (item.demo || (layout == .pair && second.demo)) {
                     Text(l("見本", "Demo")).font(.cord(size: 9)).foregroundStyle(.white)
-                        .padding(3).background(panel, in: Capsule()).padding(3)
+                        .padding(3).background(look.theme.header, in: Capsule()).padding(3)
                 }
             }
     }

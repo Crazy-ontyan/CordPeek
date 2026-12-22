@@ -119,6 +119,7 @@ struct HomeScreen: View {
 }
 
 private struct FriendActivity: View {
+    @AppStorage("songService") private var service = MusicService.automatic
     let profile: Profile
     let index: Int
     let date: Date
@@ -154,7 +155,7 @@ private struct FriendActivity: View {
                     FavoriteStar(id: favoriteID, name: p?.discord_user.global_name ?? p?.discord_user.username ?? favoriteID,
                                  l: l, favorites: $favorites)
                 }
-            }
+            }.background { Nameplate(image: profile.image?.plate, opacity: 0.32).clipShape(RoundedRectangle(cornerRadius: 9)) }
             ForEach(visible.games.indices, id: \.self) { i in
                 let game = visible.games[i]
                 if i > 0 { Divider() }
@@ -181,7 +182,7 @@ private struct FriendActivity: View {
             ForEach(visible.tracks.indices, id: \.self) { i in
                 let track = visible.tracks[i]
                 if !visible.games.isEmpty || i > 0 { Divider() }
-                HStack(spacing: 11) {
+                Link(destination: track.link(service)) { HStack(spacing: 11) {
                     Artwork(image: profile.artwork(for: track), album: true, side: 46, demo: profile.demo, alternate: index == 1)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(track.title).cordFont(.headline)
@@ -194,7 +195,7 @@ private struct FriendActivity: View {
                                          currentValueLabel: { EmptyView() }).tint(Ink.accents[1]).frame(height: 5)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
-                }
+                } }.buttonStyle(.plain)
             }
             ForEach(extra.indices, id: \.self) { i in
                 let activity = extra[i]

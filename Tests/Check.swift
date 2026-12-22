@@ -22,10 +22,25 @@ struct Check {
         let guild = try JSONDecoder().decode(Guild.self, from: Data(json.utf8))
         let item = Peek.make(guild, title: "", url: dest.url)
         precondition(item.partial && item.channels.first?.name == "VC" && item.url == dest.url)
-        precondition(LiveWidgetKind.allCases.map(\.rawValue) == ["PeekActivity", "DiscordPeek"])
+        precondition(LiveWidgetKind.allCases.map(\.rawValue) == ["PeekActivity", "DiscordPeek", "PeekVoice"])
         try checkWidgetSharing()
         try checkAvatars()
         try checkProfileBanners()
+        let filter = ActivityFilter(" MINECRAFT, Spotify\nvisual studio code ")
+        precondition(filter.hides("Visual Studio Code") && !filter.hides("Visual Studio"))
+        let sample = Profile.sample.presence!
+        precondition(sample.excluding(filter).display(at: .now).count == 0)
+        let music = sample.excluding(ActivityFilter("minecraft")).display(at: .now, limit: 1).tracks.first!
+        precondition(music.link(.apple).host == "music.apple.com")
+        precondition(music.link(.youtube).host == "music.youtube.com")
+        let direct = Presence.NowPlaying(title: "A & B", artist: "あ", timestamps: nil, coverURL: nil,
+                                        trackID: "1234567890123456789012")!
+        precondition(direct.link().path == "/track/1234567890123456789012")
+        precondition(Peek.rosterDemo.voiceParticipants().count == 3)
+        precondition(Peek.rosterDemo.voiceParticipants(in: "2").isEmpty)
+        var hidden = Peek.rosterDemo
+        hidden.channels = []
+        precondition(hidden.voiceParticipants().isEmpty)
         try await checkCloud()
         checkRotation()
         var icons = guild
@@ -218,6 +233,11 @@ struct Check {
         let plain = try decoder.decode(Presence.User.self, from: Data(legacy.utf8))
         precondition(plain.avatarSource.url == "https://cdn.discordapp.com/avatars/123456789012345678/global.png?size=128")
         precondition(plain.avatarSource.decoration == nil)
+        var plate = plain.avatarSource
+        plate.nameplate = "nameplates/nameplates/twilight/"
+        precondition(plate.plateURL?.absoluteString == "https://cdn.discordapp.com/assets/collectibles/nameplates/nameplates/twilight/static.png")
+        plate.nameplate = "nameplates/../"
+        precondition(plate.plateURL == nil)
         let removed = try decoder.decode(Guild.Member.self, from: Data(#"{"avatar_decoration_data":null}"#.utf8))
         precondition(removed.avatarSource.decoration == nil)
         for asset in ["", "../other", "a_test?bad", "https://example.org", String(repeating: "a", count: 129)] {

@@ -2,13 +2,13 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-private func refreshButton(l: DisplayLanguage) -> AnyView {
+func refreshButton(l: DisplayLanguage) -> AnyView {
     AnyView(
         Button(intent: RefreshWidgetsIntent()) {
             Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .semibold))
                 .frame(width: 29, height: 29).background(.white.opacity(0.12), in: Circle())
         }.buttonStyle(.plain).foregroundStyle(.white)
-            .accessibilityLabel(l("すべてのアクティビティとサーバーを更新", "Refresh all Activity and Servers widgets"))
+            .accessibilityLabel(l("すべてのウィジェットを更新", "Refresh all widgets"))
     )
 }
 
@@ -23,6 +23,14 @@ struct Options: WidgetConfigurationIntent {
     @Parameter(title: "Two servers (small)", default: false) var pair: Bool
     @Parameter(title: "Second server ID or link") var another: String?
     @Parameter(title: "Language", default: .system) var language: DisplayLanguage
+    @Parameter(title: "Background", default: .discord) var theme: WidgetTheme
+    @Parameter(title: "Show update age", default: true) var age: Bool
+    @Parameter(title: "Show banners", default: true) var banners: Bool
+    @Parameter(title: "Show nameplates", default: true) var plates: Bool
+    @Parameter(title: "Show activities", default: true) var activities: Bool
+    var look: WidgetLook {
+        WidgetLook(theme: theme, banners: banners, updated: age, activity: activities, plates: plates)
+    }
 }
 
 struct Entry: TimelineEntry {
@@ -32,6 +40,8 @@ struct Entry: TimelineEntry {
     let second: Peek
     let layout: PeekLayout
     let language: DisplayLanguage
+    var fetched: Date = .now
+    var look = WidgetLook()
 }
 
 struct Provider: AppIntentTimelineProvider {
@@ -63,7 +73,7 @@ struct Provider: AppIntentTimelineProvider {
             second = await Peek.load(other.target, label: "", shortcut: shortcut, source: other.source, favorites: favorites)
         }
         return Entry(date: .now, item: first, privateSource: !input.source.isEmpty,
-                     second: second, layout: layout, language: language)
+                     second: second, layout: layout, language: language, look: configuration.look)
     }
     func timeline(for configuration: Options, in context: Context) async -> Timeline<Entry> {
         let entry = await snapshot(for: configuration, in: context)
@@ -84,8 +94,9 @@ struct PeekWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: LiveWidgetKind.servers.rawValue, intent: Options.self, provider: Provider()) { entry in
             Card(item: entry.item, second: entry.second, layout: entry.layout, l: entry.language,
-                 reload: entry.item.notice == .shortcut ? nil : refreshButton(l: entry.language), date: entry.date)
-                .containerBackground(for: .widget) { panel }
+                 reload: entry.item.notice == .shortcut ? nil : refreshButton(l: entry.language), date: entry.date, fetched: entry.fetched)
+                .environment(\.widgetLook, entry.look)
+                .containerBackground(for: .widget) { entry.look.theme.header }
                 .widgetURL(entry.item.url)
         }
         .configurationDisplayName("Servers")
@@ -109,6 +120,17 @@ struct Personal: WidgetConfigurationIntent {
     @Parameter(title: "Discord IDs (large: up to 4, comma-separated)") var user: String?
     @Parameter(title: "Custom API URL (optional)") var source: String?
     @Parameter(title: "Language", default: .system) var language: DisplayLanguage
+    @Parameter(title: "Background", default: .discord) var theme: WidgetTheme
+    @Parameter(title: "Show update age", default: true) var age: Bool
+    @Parameter(title: "Show banners", default: true) var banners: Bool
+    @Parameter(title: "Show nameplates", default: true) var plates: Bool
+    @Parameter(title: "Show artwork", default: true) var artwork: Bool
+    @Parameter(title: "Show timers", default: true) var timers: Bool
+    @Parameter(title: "Open songs in", default: .automatic) var music: MusicService
+    var look: WidgetLook {
+        WidgetLook(theme: theme, banners: banners, artwork: artwork, timers: timers,
+                   updated: age, plates: plates, music: music)
+    }
 
     static var parameterSummary: some ParameterSummary {
         When(\.$syncWithApp, .equalTo, true) {
@@ -123,6 +145,13 @@ struct Personal: WidgetConfigurationIntent {
                             \.$thirdMember
                             \.$fourthMember
                             \.$language
+                            \.$theme
+                            \.$age
+                            \.$banners
+                            \.$plates
+                            \.$artwork
+                            \.$timers
+                            \.$music
                         }
                     } otherwise: {
                         Summary {
@@ -130,6 +159,13 @@ struct Personal: WidgetConfigurationIntent {
                             \.$chooseIndividually
                             \.$position
                             \.$language
+                            \.$theme
+                            \.$age
+                            \.$banners
+                            \.$plates
+                            \.$artwork
+                            \.$timers
+                            \.$music
                         }
                     }
                 }
@@ -139,6 +175,13 @@ struct Personal: WidgetConfigurationIntent {
                             \.$syncWithApp
                             \.$shuffle
                             \.$language
+                            \.$theme
+                            \.$age
+                            \.$banners
+                            \.$plates
+                            \.$artwork
+                            \.$timers
+                            \.$music
                         }
                     } otherwise: {
                         Summary {
@@ -146,6 +189,13 @@ struct Personal: WidgetConfigurationIntent {
                             \.$shuffle
                             \.$member
                             \.$language
+                            \.$theme
+                            \.$age
+                            \.$banners
+                            \.$plates
+                            \.$artwork
+                            \.$timers
+                            \.$music
                         }
                     }
                 }
@@ -156,6 +206,13 @@ struct Personal: WidgetConfigurationIntent {
                 \.$user
                 \.$source
                 \.$language
+                \.$theme
+                \.$age
+                \.$banners
+                \.$plates
+                \.$artwork
+                \.$timers
+                \.$music
             }
         }
     }
@@ -169,6 +226,7 @@ struct ActivityEntry: TimelineEntry {
     var privateSource = false
     var linked = false
     var needsSelection = false
+    var look = WidgetLook()
 }
 
 struct ActivityProvider: AppIntentTimelineProvider {
@@ -194,17 +252,17 @@ struct ActivityProvider: AppIntentTimelineProvider {
         return ActivityEntry(date: .now, fetched: .now, list: list,
                              language: settings?.displayLanguage(configuration.language) ?? configuration.language,
                              privateSource: !input.source.isEmpty, linked: settings != nil,
-                             needsSelection: settings != nil && (individual || selected != nil) && input.target.isEmpty)
+                             needsSelection: settings != nil && (individual || selected != nil) && input.target.isEmpty, look: configuration.look)
     }
     private func entries(_ first: ActivityEntry, until next: Date = .distantFuture) -> [ActivityEntry] {
         let changes = first.list.changes(after: first.date).filter { $0 < next }.map {
             ActivityEntry(date: $0, fetched: first.fetched, list: first.list, language: first.language,
-                          privateSource: first.privateSource, linked: first.linked)
+                          privateSource: first.privateSource, linked: first.linked, look: first.look)
         }
         return [first] + changes
     }
 
-    private func shuffled(_ settings: WidgetSettings, language: DisplayLanguage) async -> Timeline<ActivityEntry> {
+    private func shuffled(_ settings: WidgetSettings, language: DisplayLanguage, look: WidgetLook) async -> Timeline<ActivityEntry> {
         let online = await settings.onlineIDs()
         let key = "CordPeek.favoriteRotation.v1"
         let defaults = UserDefaults.standard
@@ -230,7 +288,7 @@ struct ActivityProvider: AppIntentTimelineProvider {
             let profile = choices.isEmpty ? Profile(problem: .invalid) : (byID[choices[i % choices.count]] ?? Profile(problem: .failed))
             let entry = ActivityEntry(date: date, fetched: fetched, list: ActivityList(profiles: [profile]),
                                       language: settings.displayLanguage(language),
-                                      privateSource: !settings.source.isEmpty, linked: true)
+                                      privateSource: !settings.source.isEmpty, linked: true, look: look)
             let end = i + 1 == FavoriteRotation.slots ? Date.distantFuture : turn.addingTimeInterval(Double(i) * FavoriteRotation.interval)
             musicEnds += entry.list.musicEnds.filter { (i == 0 || $0 > date) && $0 < end }
             timeline.append(contentsOf: entries(entry, until: end))
@@ -243,7 +301,7 @@ struct ActivityProvider: AppIntentTimelineProvider {
     func timeline(for configuration: Personal, in context: Context) async -> Timeline<ActivityEntry> {
         if context.family != .systemLarge, configuration.syncWithApp, configuration.shuffle,
            let settings = WidgetStore.read(), settings.favorites.count > 1 {
-            return await shuffled(settings, language: configuration.language)
+            return await shuffled(settings, language: configuration.language, look: configuration.look)
         }
         let first = await snapshot(for: configuration, in: context)
         let delay: TimeInterval = first.privateSource ? 300 : 900
@@ -258,7 +316,9 @@ struct ActivityContent: View {
     let entry: ActivityEntry
     var body: some View {
         Group {
-            if entry.needsSelection && family == .systemLarge {
+            if family == .accessoryRectangular || family == .accessoryInline || family == .accessoryCircular {
+                LockActivity(entry: entry, family: family).privacySensitive()
+            } else if entry.needsSelection && family == .systemLarge {
                 Label(entry.language("「ウィジェットを編集」でお気に入りから最大4人を選択",
                                      "Choose up to four favorites in Edit Widget"),
                       systemImage: "person.2.fill")
@@ -282,7 +342,45 @@ struct ActivityContent: View {
                              fetched: entry.fetched, compact: family == .systemSmall,
                              reload: refreshButton(l: entry.language))
             }
-        }.containerBackground(for: .widget) { panel }
+        }.environment(\.widgetLook, entry.look)
+            .containerBackground(for: .widget) { entry.look.theme.header }
+            .widgetURL(family == .systemSmall || family == .accessoryRectangular || family == .accessoryInline
+                       ? entry.list.profiles.first?.presence?.display(at: entry.date, limit: 2).tracks.first?.link(entry.look.music) : nil)
+    }
+}
+
+private struct LockActivity: View {
+    let entry: ActivityEntry
+    let family: WidgetFamily
+    var body: some View {
+        let p = entry.list.profiles.first?.presence
+        let visible = p?.display(at: entry.date, limit: 1)
+        let game = visible?.games.first
+        let song = visible?.tracks.first
+        let name = p?.discord_user.global_name ?? p?.discord_user.username ?? "CordPeek"
+        let fallback = p == nil ? entry.language("アプリで設定", "Open CordPeek") : statusText(p?.discord_status, entry.language)
+        let detail = game?.name ?? song?.summary ?? visible?.other.first?.summary ?? fallback
+        let symbol = game != nil ? "gamecontroller.fill" : (song != nil ? "music.note" : "person.fill")
+        switch family {
+        case .accessoryInline:
+            Label("\(name) · \(detail)", systemImage: symbol)
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: symbol)
+                    Text(String(name.prefix(3))).font(.caption.bold()).lineLimit(1)
+                }
+            }.accessibilityLabel(Text("\(name) \(detail)"))
+        default:
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.headline).widgetAccentable()
+                Label(detail, systemImage: symbol).font(.caption)
+                if entry.look.timers, let start = game?.timestamps?.begin, start <= entry.date {
+                    Text(start, style: .timer).font(.caption.monospacedDigit())
+                } else if entry.look.updated { Text(entry.fetched, style: .relative).font(.caption2) }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 3).lineLimit(1)
+        }
     }
 }
 
@@ -293,7 +391,7 @@ struct ActivityWidget: Widget {
         }
         .configurationDisplayName("Activity")
         .description("Games and music via CordPeek Bot or Lanyard")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline, .accessoryCircular])
         .contentMarginsDisabled()
     }
 }
@@ -330,6 +428,7 @@ struct PeekBundle: WidgetBundle {
     var body: some Widget {
         ActivityWidget()
         PeekWidget()
+        VoiceWidget()
         InboxWidget()
     }
 }
