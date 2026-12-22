@@ -212,7 +212,7 @@ struct Check {
         precondition(member.avatarSource == user.avatarSource)
         precondition(user.avatarSource.url?.contains("/avatars/local.png") == true)
         precondition(user.avatarSource.decoration?.url?.absoluteString ==
-                     "https://cdn.discordapp.com/avatar-decoration-presets/a_456.png?size=128")
+                     "https://cdn.discordapp.com/avatar-decoration-presets/a_456.png?size=128&passthrough=false")
         let legacy = #"{"id":"123456789012345678","username":"test","avatar":"global"}"#
         let plain = try decoder.decode(Presence.User.self, from: Data(legacy.utf8))
         precondition(plain.avatarSource.url == "https://cdn.discordapp.com/avatars/123456789012345678/global.png?size=128")

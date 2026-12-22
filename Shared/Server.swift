@@ -34,7 +34,8 @@ struct AvatarDecoration: Decodable, Hashable {
         guard let asset, (1...128).contains(asset.utf8.count),
               asset.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") })
         else { return nil }
-        return URL(string: "https://cdn.discordapp.com/avatar-decoration-presets/\(asset).png?size=128")
+        // Request a scaled still instead of downloading the full animated PNG.
+        return URL(string: "https://cdn.discordapp.com/avatar-decoration-presets/\(asset).png?size=128&passthrough=false")
     }
 }
 
