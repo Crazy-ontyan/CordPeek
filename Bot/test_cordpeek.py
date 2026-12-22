@@ -1,13 +1,17 @@
 import asyncio
 import unittest
-from unittest.mock import AsyncMock
+import os
+import json
+import tempfile
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
 from types import SimpleNamespace as Obj
 from copy import copy
 
 import discord
 from aiohttp.test_utils import AioHTTPTestCase, TestClient, TestServer
 
-from cordpeek import valid_origin, redeem, Gateway, Pairing, Settings, api, presence
+from cordpeek import main, valid_origin, redeem, Gateway, Pairing, Settings, api, presence
 
 GUILD = 123456789012345678
 USER = 234567890123456789
@@ -59,6 +63,29 @@ class TestBot(AioHTTPTestCase):
         self.gateway.fetch_user = AsyncMock(return_value=Obj(banner=None))
         self.pair = Pairing("https://bot.example.workers.dev", "a" * 64)
         return api(self.gateway, Settings.parse(str(GUILD), str(USER)), "alice@example.org", self.pair)
+
+    async def test_url_only_startup(self):
+        # Use the environment written by the installer, with no legacy login.
+        with tempfile.TemporaryDirectory() as folder:
+            env = {"DISCORD_TOKEN": "test", "GUILD_ID": str(GUILD), "CREDENTIALS_DIRECTORY": folder}
+            with patch.dict(os.environ, env, clear=True):
+                with self.assertRaisesRegex(SystemExit, "No service credentials"):
+                    await main()
+                Path(folder, "cordpeek-pairing").write_text(json.dumps({
+                    "origin": "https://bot.example.org", "key": self.pair.key
+                }))
+                with patch("cordpeek.Gateway") as gateway, patch("cordpeek.web.TCPSite") as site:
+                    site.return_value.start = AsyncMock()
+                    gateway.return_value.__aenter__.return_value = self.gateway
+                    self.gateway.start = AsyncMock()
+                    await main()
+                    self.gateway.start.assert_awaited_once_with("test")
+                    self.assertEqual([call.args[1:] for call in site.call_args_list],
+                                     [("127.0.0.1", 8787), ("127.0.0.1", 8788)])
+                local = api(self.gateway, self.gateway.settings, "", self.pair)
+                async with TestClient(TestServer(local)) as client:
+                    self.assertEqual((await client.get("/health")).status, 200)
+                    self.assertEqual((await client.get("/v1/config")).status, 403)
 
     async def test_cloud_separation(self):
         owner = {"Tailscale-User-Login": "alice@example.org", "X-CordPeek-Pair": "1"}

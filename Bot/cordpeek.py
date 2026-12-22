@@ -410,12 +410,12 @@ async def main():
                               inbox=os.getenv("INBOX_ENABLED") == "1",
                               channels=os.getenv("INBOX_CHANNEL_IDS", ""))
     login = os.environ.get("TAILSCALE_LOGIN", "").strip()
-    if not login:
-        raise SystemExit("Missing TAILSCALE_LOGIN")
+    pairing = Pairing.load()
+    if not pairing and not login:
+        raise SystemExit("No service credentials. Run cordpeek-setup.")
     intents = discord.Intents(guilds=True, members=True, presences=True, voice_states=True,
                               message_content=settings.inbox)
     async with Gateway(intents=intents, max_messages=None) as client:
-        pairing = Pairing.load()
         runner = web.AppRunner(api(client, settings, login, pairing), access_log=None)
         public = None
         await runner.setup()

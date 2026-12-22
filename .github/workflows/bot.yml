@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check Cloudflare authentication and route filtering
+      - name: Check HTTPS authentication and route filtering
         run: node --test Worker/test.mjs
       - name: Check Linux installer and run offline API tests
         working-directory: Bot
