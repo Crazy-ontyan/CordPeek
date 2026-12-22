@@ -7,7 +7,7 @@ from copy import copy
 import discord
 from aiohttp.test_utils import AioHTTPTestCase, TestClient, TestServer
 
-from cordpeek import redeem, Gateway, Pairing, Settings, api, presence
+from cordpeek import valid_origin, redeem, Gateway, Pairing, Settings, api, presence
 
 GUILD = 123456789012345678
 USER = 234567890123456789
@@ -329,6 +329,12 @@ class TestBot(AioHTTPTestCase):
             self.assertFalse(redeem("Invite " + "b"*64, path))
             self.assertTrue(redeem(valid, path))
             self.assertFalse(redeem(valid, path))
+
+    async def test_registration_origin(self):
+        self.assertTrue(valid_origin("https://bot.example.org"))
+        for invalid in ["https://x:y@example.org", "http://example.org", "https://example.org/a",
+                        "https://example.org?key=secret", "https://example.org#tag", "https://."]:
+            self.assertFalse(valid_origin(invalid))
 
     async def test_settings(self):
         self.assertEqual(Settings.parse(str(GUILD)).initial_favorites, ())

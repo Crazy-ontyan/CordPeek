@@ -242,6 +242,10 @@ class Gateway(discord.Client):
         self.wake_all()
 
 
+def valid_origin(raw):
+    return bool(re.fullmatch(r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}", raw))
+
+
 @dataclass(frozen=True)
 class Pairing:
     origin: str
@@ -256,7 +260,7 @@ class Pairing:
         if not path.exists():
             return None
         data = json.loads(path.read_text())
-        if (not re.fullmatch(r"https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev", data["origin"])
+        if (not valid_origin(data["origin"])
                 or not re.fullmatch(r"[0-9a-f]{64}", data["key"])):
             raise ValueError("Invalid CordPeek pairing")
         return cls(data["origin"], data["key"])

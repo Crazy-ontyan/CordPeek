@@ -339,8 +339,10 @@ struct Peek {
                 for i in guild.members.indices where excluded.hides(guild.members[i].game?.name ?? "") {
                     guild.members[i].game = nil
                 }
-                async let icon = thumbnail(guild.iconURL(for: dest.server))
-                async let banner = thumbnail(guild.bannerURL(for: dest.server), maxPixels: 768)
+                let iconURL = guild.iconURL(for: dest.server)
+                let bannerURL = guild.bannerURL(for: dest.server)
+                async let icon = thumbnail(iconURL)
+                async let banner = thumbnail(bannerURL, maxPixels: 768)
                 var item = make(guild, title: title, url: dest.url)
                 item.supportsFavorites = !source.isEmpty && guild.member_favorites == true
                 item.revision = response.value(forHTTPHeaderField: "X-CordPeek-Revision")
