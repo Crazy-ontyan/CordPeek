@@ -125,9 +125,19 @@ enum BotTransport {
         return route
     }
 
+    static func linkCode(_ raw: String) -> String? {
+        // On mobile, Discord can copy the complete ephemeral reply including formatting.
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.utf8.count <= 2048 else { return nil }
+        let tokens = text.split(whereSeparator: { $0.isWhitespace || $0.asciiValue == 96 })
+        guard let token = tokens.last, token.utf8.count == 32,
+              token.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+              tokens.count == 1 || text.hasPrefix("CordPeek →") else { return nil }
+        return String(token).lowercased()
+    }
+
     static func verifyMember(_ code: String, base: URL, guild: String, route: CloudRoute) async throws -> CloudRoute {
-        let code = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard code.range(of: #"^[0-9a-f]{32}\z"#, options: .regularExpression) != nil,
+        guard let code = linkCode(code),
               CloudRoute.account(base) == route.origin,
               var request = route.request(URLRequest(url: base.appendingPathComponent("config"), timeoutInterval: 12))
         else { throw Failure.pairing }

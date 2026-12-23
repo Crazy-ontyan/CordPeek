@@ -425,6 +425,11 @@ struct Check {
         precondition(!adjacent.isRead(in: defaults))
         precondition(InboxPosition(URL(string: "https://fake.example/channels/\(other)/\(other)/\(other)")!) == nil)
         precondition(feed.unread([], in: defaults).isEmpty)
+        let verification = String(repeating: "a", count: 32)
+        precondition(BotTransport.linkCode(verification.uppercased()) == verification)
+        precondition(BotTransport.linkCode("CordPeek → Inbox\n" + verification) == verification)
+        precondition(BotTransport.linkCode("FAKE " + verification) == nil)
+        precondition(BotTransport.linkCode(code) == nil)
         var personal = route
         personal.member = MemberGrant(id: user, key: code, guild_id: other)
         precondition(personal.request(URLRequest(url: url))?.value(forHTTPHeaderField: "X-CordPeek-Member") == user + "." + code)

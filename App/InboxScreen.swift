@@ -74,7 +74,7 @@ struct InboxScreen: View {
                         Text(l("設定でBotのサーバーURLを登録してください。", "Add a bot server URL in Settings."))
                     }
                 } header: { Text(l("チャンネルを選択", "Choose channels")) }
-                  footer: { Text(l("各チャンネルの最新30件を表示します。投稿を開くと、そのチャンネルのその投稿までをこの端末のCordPeekで既読にします。",
+                  footer: { Text(l("各チャンネルの最新30件を表示します。投稿をタップすると、同じチャンネルでその投稿までが既読になります。既読はこの端末のCordPeekだけに反映されます。",
                                    "Shows the latest 30 posts per channel. Opening a post marks that channel as read through that post in CordPeek on this device.")) }
                 Section {
                     Picker(l("表示", "Show"), selection: $unread) {
@@ -147,6 +147,13 @@ private struct InboxChannels: View {
     @State private var error = ""
     @State private var members: [Guild.Member] = []
     @State private var code = ""
+    @State private var query = ""
+    private var visibleChannels: [InboxChannel] {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return record.channelChoices(channels).filter {
+            search.isEmpty || $0.name.localizedCaseInsensitiveContains(search)
+        }
+    }
     @State private var linkedID: String?
     @State private var canLink = false
     @State private var working = false
@@ -215,7 +222,7 @@ private struct InboxChannels: View {
                 SecureField(l("連携コード", "Link code"), text: $code)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 Button(l("この端末を連携", "Link this device")) { Task { await verify() } }
-                    .disabled(working || code.trimmingCharacters(in: .whitespacesAndNewlines).count != 32)
+                    .disabled(working || BotTransport.linkCode(code) == nil)
                 if working { ProgressView() }
                 if !linkError.isEmpty { Text(linkError).foregroundStyle(.red) }
             } header: { Text(l("本人確認", "Verify account")) }
@@ -246,10 +253,17 @@ private struct InboxChannels: View {
                     if !error.isEmpty { Text(error).foregroundStyle(.secondary) }
                     if channels == nil && error.isEmpty { ProgressView() }
                     if let channels, !channels.isEmpty {
-                        Button(l("すべて選択", "Select all")) { record.subscriptions = channels }
-                        Button(l("すべて解除", "Deselect all")) { record.subscriptions = [] }
+                        TextField(l("チャンネルを検索", "Search channels"), text: $query)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        if query.isEmpty {
+                            Button(l("すべて選択", "Select all")) { record.subscriptions = channels }
+                            Button(l("すべて解除", "Deselect all")) { record.subscriptions = [] }
+                        }
+                        if visibleChannels.isEmpty {
+                            Text(l("該当するチャンネルがありません", "No matching channels")).foregroundStyle(.secondary)
+                        }
                     }
-                    ForEach(record.channelChoices(channels)) { channel in
+                    ForEach(visibleChannels) { channel in
                         let unavailable = channels?.contains { $0.id == channel.id } == false
                         Toggle("# " + channel.name + (unavailable ? l("（利用不可）", " (unavailable)") : ""), isOn: Binding(get: {
                             record.subscriptions.contains { $0.id == channel.id }
