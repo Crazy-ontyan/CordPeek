@@ -30,7 +30,7 @@ An unofficial iPhone widget for public Discord activity and server information.
 | Activity | Lock Screen | Rectangular, inline and circular views of a favorite. |
 | Servers | Small, medium, large | A banner and online count, a pair of servers, or a member list. |
 | Voice | Small, medium, large | Participants across all voice channels or in one channel selected by name. |
-| Inbox | Large | Recent channel posts with individual and bulk read actions. |
+| Inbox | Small, medium, large | The latest one, two or three unread posts. Medium and large support bulk read actions. |
 
 Online members, including idle and busy, appear first. Favorites lead each group. Long names and tracks end in an ellipsis. Medium and large server widgets prefer a game, then music, then online status. They omit custom statuses.
 
@@ -57,13 +57,13 @@ Captured with Build 22 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.11.1 · Build 28](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51278435372)** · [SHA-256](docs/build-28.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/17b8525128932722e3ac4a1db7c330fda560358a)
+**[v0.12.0 · Build 29](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51280967118)** · [SHA-256](docs/build-29.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/881d51b69fb12d3065036d127f197094a47e1574)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 28 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 29 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 28 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 29 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -75,7 +75,9 @@ Build 28 passed the GitHub Actions build and package checks, including verificat
 | Public server counts and voice | Settings → Add Server | Discord channel link for a server with the public widget enabled |
 | Public activity via Lanyard | Settings → Manage Lanyard user IDs | Discord IDs published through [Lanyard](https://github.com/Phineas/lanyard) |
 
-Register each server separately. Each bot-backed server needs its own HTTPS endpoint. Use **Manage Servers** to rename, filter, reorder or remove entries. Treat invitation links like passwords and accept them only from trusted operators. Never enter a Discord token in CordPeek. Operators can follow the [bot setup guide](Bot/README.md).
+When the operator enables discovery, one registration URL works for every server the bot has joined. To add another, open **Settings → Add Server → Add from a paired bot**, tap an existing server, then choose a new one by name. Each server has its own favorites and account verification.
+
+ Use **Manage Servers** to rename, filter, reorder or remove entries. Treat invitation links like passwords and accept them only from trusted operators. Never enter a Discord token in CordPeek. Operators can follow the [bot setup guide](Bot/README.md).
 
 Choose a server in Servers and tap the star beside a member. Switch the source on Home to view favorites from another server or Lanyard. The public server widget uses anonymous IDs and does not support favorites.
 
@@ -84,10 +86,12 @@ Changing **Default server** in Widgets also changes the Servers tab and any Serv
 ### Customize each widget
 
 1. Touch and hold the Home Screen and choose **CordPeek** in the widget gallery. For Lock Screen widgets, choose Activity in the Lock Screen editor.
-2. Open **Edit Widget** and choose a server or activity source to pin it independently of the app.
+2. Open **Edit Widget** and search for a server or activity source by name to pin it independently of the app.
 3. For Activity, choose a person or enable Shuffle Favorites on small and medium widgets. Large widgets support up to four people with Choose Individually.
 4. For Voice, select **Server → Voice Channel**. Search by name to pin a room or choose **All Voice Channels** to see everyone in voice. Duplicate names show the last digits of the channel ID. Existing ID settings apply until you make a new selection.
 5. Choose one of six backgrounds. Depending on the widget, hide banners, artwork, nameplates, progress bars, timers or the age of the last update.
+
+**Shuffle Favorites** cycles through games first, then music, then other activities such as streaming. It shuffles within each group. When nobody is active, it rotates through online, idle and Do Not Disturb favorites. If everyone is offline, all favorites are eligible. Custom statuses alone do not raise priority.
 
 Use **Settings → Hidden apps** to filter apps by their Discord names, separated by commas or new lines. Tap a track to open Spotify, Apple Music or YouTube Music. CordPeek links directly to a Spotify track when an ID is available. Otherwise it searches by title and artist. Set your preferred service separately in the app and widgets.
 
@@ -101,8 +105,8 @@ Before linking, only public channels are available. Once linked, the following r
 
 - **Inbox** checks the latest 30 posts per selected text, announcement, voice chat or active thread, including forum posts. Both the member and bot need visibility and history access. Private threads require membership or thread management rights. The operator’s allowlist applies. Age-restricted channels, archived threads and DMs are excluded.
 - **Voice** includes locked rooms visible to both the member and bot. Linking does not grant permission to join. Voice works independently of Inbox subscriptions.
-- **Tap a post** to mark that channel as read through the selected post in CordPeek and open it in Discord. A checkmark marks a single post or, in the header, all loaded posts. Read status stays local to this device and does not sync with Discord.
-- The large widget shows the three newest unread posts. Hide message previews in Edit Widget. Previously displayed content may remain visible until the next refresh after a permission change.
+- **Tap a post** to mark that channel as read through the selected post in CordPeek and open it in Discord. The checkmark marks a single post. Medium and large widgets also have a header action to mark all loaded posts read. Read status stays local to this device and does not sync with Discord.
+- Small, medium and large widgets show the latest one, two and three unread posts respectively. Hide message previews in Edit Widget. Previously displayed content may remain visible until the next refresh after a permission change.
 
 <a id="privacy"></a>
 

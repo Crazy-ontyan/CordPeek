@@ -10,7 +10,7 @@
 
 ## Linuxでのセットアップ
 
-Python 3.11以上、venv、pip、systemdが必要です。Botの1インスタンスにつき、1つのDiscordサーバーと専用のHTTPSホストを使います。
+Python 3.11以上、venv、pip、systemdが必要です。1つのBotと専用のHTTPSホストで複数のDiscordサーバーを扱えます。
 
 ```sh
 sudo bash Bot/install.sh
@@ -28,6 +28,12 @@ sudo cordpeek-invite
 
 登録用URLは10分間、1回限り有効です。新しく発行すると前の未使用URLは無効になります。登録する本人だけに安全な方法で渡してください。URLのコピーや画面共有には注意してください。
 
+## 複数サーバー
+
+セットアップでは既定のサーバーIDを指定します。自動検出の質問に `y` と答えると、今後Botを招待したサーバーも自動で候補に加わります。既存環境では設定ファイルに `DISCOVER_GUILDS=1` を追加してサービスを再起動します。既定では指定した1サーバーだけが対象です。中継を使う場合は [許可する経路](../Worker/README.md) も更新します。
+
+**登録済みの全端末が、追加したサーバーのメンバー一覧、共有アクティビティ、許可された全員向けチャンネルを閲覧できます。** 参加先ごとに閲覧者を分けたい場合は自動検出を有効にせず、接続先を分けてください。チャンネルIDの許可リストは全サーバーに共通です。アプリでは「サーバーを追加」から登録済みのBotを選び、追加するサーバー名をタップします。
+
 ## 本人確認と通話
 
 受信箱を有効にして登録用URLを設定すると、Botは対象サーバーに `/cordpeek` を登録します。Botの招待とアプリコマンドの利用権限を確認してください。本人とBotが見られる通話を表示します。投稿を取得するには両者に履歴参照権限も必要です。
@@ -36,7 +42,7 @@ sudo cordpeek-invite
 
 ## Access model
 
-A bot instance serves one guild. An enrolled device can access the roster, shared activity and public channels. Personal access additionally requires a private code issued to the member in Discord. A successful exchange invalidates the previous personal key for that member. The service stores only a digest per member under its protected state directory. Use `/cordpeek unlink:True` to revoke a personal link. Removing the state files with the service stopped revokes all personal links. A device’s channel selection and mention filters control its display. Configure the server’s channel allowlist to limit access for every device. Issue invitations only to people entitled to that entire scope.
+A bot instance serves its primary guild by default. Enabling discovery extends shared access to every joined guild, including future joins. An enrolled device can access the roster, shared activity and public channels. Personal access additionally requires a private code issued to the member in Discord. A successful exchange invalidates the previous personal key for that member in that guild only. The service stores only a digest per member under its protected state directory. Use `/cordpeek unlink:True` to revoke a personal link. Removing the state files with the service stopped revokes all personal links. A device’s channel selection and mention filters control its display. Configure the server’s channel allowlist to limit access for every device. Issue invitations only to people entitled to that entire scope.
 
 A successful enrollment stores a shared service key in the device keychain. To revoke all devices, stop the service, rotate the key in the protected pairing file, update any optional gateway verifier, restart the service and enroll trusted devices again. Removing an entry on one phone does not revoke other copies. Never share the pairing file, Discord token or enrollment links in issues or logs.
 
