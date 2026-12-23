@@ -42,7 +42,7 @@ export default {
       const code = request.headers.get("X-CordPeek-Code") || ""
       if (!/^[0-9a-f]{32}$/.test(code)) return error(403)
       headersToSend["X-CordPeek-Code"] = code
-    } else if (url.pathname === "/v1/config" || url.pathname.startsWith("/v1/inbox/")) {
+    } else if (url.pathname === "/v1/config" || url.pathname.startsWith("/v1/inbox/") || url.pathname.startsWith("/v1/guilds/")) {
       const member = request.headers.get("X-CordPeek-Member")
       if (member !== null) {
         if (!/^[1-9][0-9]{14,19}\.[0-9a-f]{64}$/.test(member)) return error(403)

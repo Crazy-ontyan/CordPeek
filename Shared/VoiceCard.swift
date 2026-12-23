@@ -34,10 +34,15 @@ struct VoiceCard: View {
                         }
                         VStack(alignment: .leading, spacing: 0) {
                             Text(member.username ?? "—").font(.cord(size: 13, weight: .semibold))
-                            if limit == 2 { Text(channel?.name ?? "").font(.cord(size: 10)).opacity(0.75) }
+                            if limit == 2 {
+                                HStack(spacing: 2) {
+                                    if channel?.locked == true { Image(systemName: "lock.fill") }
+                                    Text(channel?.name ?? "")
+                                }.font(.cord(size: 10)).opacity(0.75)
+                            }
                         }
                         Spacer(minLength: 0)
-                        if limit > 2 { Label(channel?.name ?? "", systemImage: "speaker.wave.2.fill").font(.cord(size: 11)).opacity(0.8) }
+                        if limit > 2 { Label(channel?.name ?? "", systemImage: channel?.locked == true ? "lock.fill" : "speaker.wave.2.fill").font(.cord(size: 11)).opacity(0.8) }
                     }.lineLimit(1).padding(.horizontal, 11).frame(maxHeight: 46)
                         .background { Nameplate(image: server.faces[index]?.plate) }
                     if limit > 2, let base = server.url, let channel, Profile.validID(channel.id),
@@ -51,5 +56,6 @@ struct VoiceCard: View {
             if limit == 2 { UpdateAge(fetched: fetched, l: l).padding(.bottom, 4) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(.white).background(look.theme.bodyColor)
+            .privacySensitive(server.channels.contains { $0.locked == true })
     }
 }

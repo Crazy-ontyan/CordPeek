@@ -40,7 +40,8 @@ struct CloudRoute: Codable, Equatable {
         var request = URLRequest(url: destination, cachePolicy: .reloadIgnoringLocalCacheData,
                                  timeoutInterval: original.timeoutInterval)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-        if path == "/v1/config" || path.hasPrefix("/v1/inbox/"), let header = member?.header {
+        if let member, let header = member.header,
+           path == "/v1/config" || path.hasPrefix("/v1/inbox/") || path == "/v1/guilds/" + member.guild_id {
             request.setValue(header, forHTTPHeaderField: "X-CordPeek-Member")
         }
         return request
@@ -175,7 +176,14 @@ enum BotTransport {
         if let route, let cloud = route.request(original) {
             // Never retry a personal inbox request via a shared, unverified connection.
             if cloud.value(forHTTPHeaderField: "X-CordPeek-Member") != nil {
-                return try await fetch(cloud)
+                let result = try await fetch(cloud)
+                if result.1.statusCode == 403, cloud.url?.path.hasPrefix("/v1/guilds/") == true {
+                    // A revoked identity may still use the original public roster.
+                    var shared = cloud
+                    shared.setValue(nil, forHTTPHeaderField: "X-CordPeek-Member")
+                    return try await fetch(shared)
+                }
+                return result
             }
             let backup = route.backup.flatMap { raw -> URLRequest? in
                 guard let link = Registration(raw), link.base.host?.hasSuffix(".ts.net") == true,

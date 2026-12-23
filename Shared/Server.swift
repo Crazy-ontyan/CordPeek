@@ -66,7 +66,10 @@ struct AvatarSource: Hashable {
 }
 
 struct Guild: Decodable {
-    struct Channel: Decodable { let id, name: String }
+    struct Channel: Decodable {
+        let id, name: String
+        var locked: Bool? = nil
+    }
     struct Member: Decodable {
         struct Game: Decodable { let name: String? }
         let channel_id, avatar_url, username, status: String?

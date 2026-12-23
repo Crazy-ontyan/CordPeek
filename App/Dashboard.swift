@@ -272,7 +272,7 @@ struct ServerScreen: View {
                                 let members = s.members.filter { $0.channel_id == channel.id }
                                 VStack(alignment: .leading, spacing: 8) {
                                     HStack {
-                                        Image(systemName: "speaker.wave.2.fill").foregroundStyle(Ink.quiet)
+                                        Image(systemName: channel.locked == true ? "lock.fill" : "speaker.wave.2.fill").foregroundStyle(Ink.quiet)
                                         Text(channel.name).cordFont(.headline)
                                         Spacer()
                                         if !members.isEmpty { Text(l("\(members.count)人", "\(members.count)")).foregroundStyle(Ink.accents[1]) }

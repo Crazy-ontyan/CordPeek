@@ -414,6 +414,44 @@ class TestBot(AioHTTPTestCase):
                 await Gateway.on_interaction(gateway, interaction)
                 self.assertEqual((await remote.get(endpoint, headers=linked)).status, 403)
 
+    async def test_locked_voice(self):
+        guild = self.gateway.get_guild(GUILD)
+        guild.id = GUILD
+        guild.me, guild.default_role = Obj(id=OTHER+11), Obj(id=GUILD)
+        access = {guild.me.id, USER}
+        def permissions(member):
+            return Obj(view_channel=member.id in access, read_message_history=False, connect=False)
+        room = Obj(id=OTHER, name="Private voice", permissions_for=permissions)
+        guild.voice_channels = [room]
+        self.member.voice = Obj(channel=room)
+        with tempfile.TemporaryDirectory() as state:
+            links = self.gateway.links = InboxLinks(Path(state))
+            grant = links.exchange(guild, links.issue(USER))
+            auth = {"Authorization": "Bearer " + self.pair.key}
+            linked = dict(auth, **{"X-CordPeek-Member": str(USER) + "." + grant["key"]})
+            app = api(self.gateway, Settings(GUILD, inbox=True), None, self.pair, cloud=True)
+            async with TestClient(TestServer(app)) as remote:
+                async def get(headers, visible):
+                    response = await remote.get(f"/v1/guilds/{GUILD}", headers=headers)
+                    data = await response.json()
+                    member = next(m for m in data["members"] if m["id"] == str(USER))
+                    self.assertEqual(member["channel_id"], str(OTHER) if visible else None)
+                    if visible:
+                        self.assertEqual(data["channels"], [{"id": str(OTHER), "name": room.name, "locked": True}])
+                    else:
+                        self.assertEqual(data["channels"], [])
+                        self.assertNotIn(room.name, str(data))
+                await get(auth, False)
+                await get(linked, True)
+                access.add(GUILD)  # Everyone can see it but cannot connect.
+                await get(auth, False)
+                for who in (USER, guild.me.id):
+                    access.remove(who)
+                    await get(linked, False)
+                    access.add(who)
+                links.revoke(GUILD, USER)
+                self.assertEqual((await remote.get(f"/v1/guilds/{GUILD}", headers=linked)).status, 403)
+
     async def test_link_expiry_and_rotation(self):
         guild = self.gateway.get_guild(GUILD)
         guild.id = GUILD

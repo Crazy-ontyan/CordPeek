@@ -139,11 +139,27 @@ def presence(member, global_banner=None):
     }
 
 
-def server(guild):
-    # Only include rooms visible to both the bot and the everyone role.
-    channels = {c.id: c.name for c in guild.voice_channels
-                if c.permissions_for(guild.me).view_channel
-                and c.permissions_for(guild.default_role).view_channel}
+def locked_room(channel, everyone):
+    perms = channel.permissions_for(everyone)
+    if not perms.view_channel or not getattr(perms, "connect", True):
+        return True
+    return any(o.view_channel is False or o.connect is False
+               for o in getattr(channel, "overwrites", {}).values())
+
+
+def server(guild, viewer=None):
+    # Voice presence needs visibility, not the ability to join or read chat history.
+    channels = {}
+    for room in [*guild.voice_channels, *getattr(guild, "stage_channels", ())]:
+        if not room.permissions_for(guild.me).view_channel:
+            continue
+        locked = locked_room(room, guild.default_role)
+        if viewer is None:
+            if locked:
+                continue
+        elif not room.permissions_for(viewer).view_channel:
+            continue
+        channels[room.id] = {"id": str(room.id), "name": room.name, "locked": locked}
     members = []
     online = 0
     for member in guild.members:
@@ -164,7 +180,7 @@ def server(guild):
             "member_favorites": True,
             "icon_url": str(guild.icon.with_size(128).with_format("png")) if guild.icon else None,
             "banner_url": str(guild.banner.with_size(1024).with_format("png")) if guild.banner else None,
-            "channels": [{"id": str(i), "name": name} for i, name in channels.items()],
+            "channels": list(channels.values()),
             "members": members}
 
 
@@ -232,6 +248,14 @@ class Gateway(discord.Client):
         guild = self.get_guild(self.settings.guild)
         if guild:
             self.changed(guild.get_member(after.id))
+
+    async def on_guild_channel_update(self, before, after):
+        if after.guild.id == self.settings.guild:
+            self.changes["guilds"].notify()
+
+    async def on_guild_role_update(self, before, after):
+        if after.guild.id == self.settings.guild:
+            self.changes["guilds"].notify()
 
     async def on_member_join(self, member):
         self.changed(member)
@@ -531,7 +555,7 @@ def api(client, settings, login, pairing=None, *, cloud=False):
         key = request.match_info["id"]
         if request.match_info["kind"] == "guilds":
             if key == str(settings.guild):
-                return reply(server(guild), topic="guilds")
+                return reply(server(guild, viewer), topic="guilds")
         elif re.fullmatch(r"[1-9][0-9]{14,19}", key):
             member = guild.get_member(int(key))
             if member and not member.bot:

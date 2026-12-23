@@ -64,7 +64,7 @@ test("Link only paired devices and limit member headers to inbox routes", async 
     const BOT = { fetch(r) {
       assert.equal(r.method, method)
       assert.equal(r.headers.get("X-CordPeek-Code"), path === "/v1/member" ? code : null)
-      assert.equal(r.headers.get("X-CordPeek-Member"), path === "/v1/config" || path.includes("/inbox/") ? member : null)
+      assert.equal(r.headers.get("X-CordPeek-Member"), path === "/v1/config" || path.includes("/inbox/") || path.includes("/guilds/") ? member : null)
       return Response.json({})
     }}
     return (await worker.fetch(req, { ...env, BOT })).status
@@ -75,7 +75,7 @@ test("Link only paired devices and limit member headers to inbox routes", async 
   assert.equal(await send("/v1/member", "POST", auth, "bad", member), 403)
   assert.equal(await send("/v1/member", "POST", auth, code, member), 200)
   assert.equal(await send("/v1/config", "GET", auth, code, id), 403)
-  for (const path of ["/v1/config", "/v1/inbox/" + id, "/v1/users/" + id, "/health"]) {
+  for (const path of ["/v1/config", "/v1/inbox/" + id, "/v1/guilds/" + id, "/v1/users/" + id, "/health"]) {
     assert.equal(await send(path, "GET", auth, code, member), 200)
   }
 })

@@ -109,6 +109,7 @@ struct PeekWidget: Widget {
                  reload: entry.item.notice == .shortcut ? nil : refreshButton(l: entry.language), date: entry.date, fetched: entry.fetched)
                 .environment(\.widgetLook, entry.look)
                 .containerBackground(for: .widget) { entry.look.theme.header }
+                .privacySensitive(entry.item.channels.contains { $0.locked == true })
                 .widgetURL(entry.item.url)
         }
         .configurationDisplayName("Servers")

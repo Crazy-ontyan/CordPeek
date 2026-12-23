@@ -433,6 +433,13 @@ struct Check {
         var personal = route
         personal.member = MemberGrant(id: user, key: code, guild_id: other)
         precondition(personal.request(URLRequest(url: url))?.value(forHTTPHeaderField: "X-CordPeek-Member") == user + "." + code)
+        let sameGuild = link.base.appendingPathComponent("guilds/" + other)
+        let otherGuild = link.base.appendingPathComponent("guilds/" + id)
+        precondition(personal.request(URLRequest(url: sameGuild))?.value(forHTTPHeaderField: "X-CordPeek-Member") == user + "." + code)
+        precondition(personal.request(URLRequest(url: otherGuild))?.value(forHTTPHeaderField: "X-CordPeek-Member") == nil)
+        let lockedData = Data(#"{"id":"10","name":"Room","locked":true}"#.utf8)
+        let locked = try JSONDecoder().decode(Guild.Channel.self, from: lockedData)
+        precondition(locked.locked == true)
         let publicAPI = link.base.appendingPathComponent("users/" + id)
         precondition(personal.request(URLRequest(url: publicAPI))?.value(forHTTPHeaderField: "X-CordPeek-Member") == nil)
     }

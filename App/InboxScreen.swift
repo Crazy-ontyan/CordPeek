@@ -88,7 +88,7 @@ struct InboxScreen: View {
                             Button {
                                 post.position?.advance()
                                 readRevision += 1
-                                WidgetCenter.shared.reloadTimelines(ofKind: LiveWidgetKind.inbox.rawValue)
+                                WidgetCenter.shared.reloadAllTimelines()
                                 openURL(post.link)
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
