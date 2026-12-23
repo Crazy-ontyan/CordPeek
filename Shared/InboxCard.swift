@@ -2,6 +2,30 @@ import SwiftUI
 import WidgetKit
 import AppIntents
 
+#if CORDPEEK_APP
+import UIKit
+#endif
+
+struct OpenInboxPost: AppIntent {
+    static let title: LocalizedStringResource = "Open post in Discord"
+    static var isDiscoverable: Bool { false }
+    static var openAppWhenRun: Bool { true }
+    @Parameter(title: "Inbox") var destination: String
+
+    init() {}
+    init(_ post: InboxPost) { destination = post.link.absoluteString }
+
+    @MainActor func perform() async throws -> some IntentResult {
+        guard let url = URL(string: destination), let position = InboxPosition(url) else { return .result() }
+        position.advance()
+        WidgetCenter.shared.reloadTimelines(ofKind: LiveWidgetKind.inbox.rawValue)
+        #if CORDPEEK_APP
+        _ = await UIApplication.shared.open(url)
+        #endif
+        return .result()
+    }
+}
+
 struct MarkPostsRead: AppIntent {
     static let title: LocalizedStringResource = "Mark as read"
     static var isDiscoverable: Bool { false }
@@ -44,7 +68,7 @@ struct InboxCard: View {
             }
             ForEach(posts.prefix(3)) { post in
                 HStack(spacing: 5) {
-                    Link(destination: post.link) {
+                    Button(intent: OpenInboxPost(post)) {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 5) {
                                 Text(verbatim: "# " + post.channel).font(.cord(size: 13, weight: .bold))

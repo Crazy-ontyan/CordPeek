@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 24
-    MARKETING_VERSION: "0.10.0"
+    CURRENT_PROJECT_VERSION: 25
+    MARKETING_VERSION: "0.11.0"
     DEVELOPMENT_LANGUAGE: en
 targets:
   CordPeek:
@@ -15,6 +15,7 @@ targets:
     sources: [App, Shared]
     settings:
       base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) CORDPEEK_APP"
         PRODUCT_BUNDLE_IDENTIFIER: dev.personal.discordpeek
         CODE_SIGN_ENTITLEMENTS: Shared/CordPeek.entitlements
         TARGETED_DEVICE_FAMILY: "1"

@@ -9,6 +9,7 @@ struct ChannelPosts: Decodable {
     }
     let guild_id, channel_id, name: String
     let posts: [Message]
+    var inbox_member: String? = nil
 
     func entries(server: ServerRecord, channel: InboxChannel) -> [InboxPost]? {
         guard guild_id == server.guild, channel_id == channel.id, Profile.validID(guild_id),
@@ -29,9 +30,39 @@ struct InboxPost: Identifiable {
     let attachment: Bool
     let date: Date
     let link: URL
+    var position: InboxPosition? { InboxPosition(link) }
+    func isRead(_ ids: Set<String>, in defaults: UserDefaults = ReadPosts.store) -> Bool {
+        ids.contains(id) || position?.isRead(in: defaults) == true
+    }
+
     func body(_ l: DisplayLanguage) -> String {
         if !text.isEmpty { return text }
         return attachment ? l("添付ファイル", "Attachment") : l("Discordで投稿を見る", "View post in Discord")
+    }
+}
+
+// Discord snowflakes sort numerically. Keep the exact decimal string across processes.
+struct InboxPosition {
+    let guild, channel, message: String
+
+    init?(_ url: URL) {
+        let path = url.pathComponents
+        guard url.scheme == "https", url.host == "discord.com", url.user == nil, url.password == nil,
+              url.port == nil, url.query == nil, url.fragment == nil,
+              path.count == 5, path[1] == "channels",
+              path.dropFirst(2).allSatisfy({ Profile.validID($0) && UInt64($0) != nil }) else { return nil }
+        guild = path[2]; channel = path[3]; message = path[4]
+    }
+
+    private var key: String { "inbox.through.v1.\(guild).\(channel)" }
+    func isRead(in defaults: UserDefaults = ReadPosts.store) -> Bool {
+        guard let last = defaults.string(forKey: key).flatMap(UInt64.init),
+              let current = UInt64(message) else { return false }
+        return current <= last
+    }
+
+    @MainActor func advance(in defaults: UserDefaults = ReadPosts.store) {
+        if !isRead(in: defaults) { defaults.set(message, forKey: key) }
     }
 }
 
@@ -54,7 +85,9 @@ struct InboxFeed {
     var posts: [InboxPost] = []
     var failed = 0
     var configured = false
-    func unread(_ read: Set<String>) -> [InboxPost] { posts.filter { !read.contains($0.id) } }
+    func unread(_ read: Set<String>, in defaults: UserDefaults = ReadPosts.store) -> [InboxPost] {
+        posts.filter { !$0.isRead(read, in: defaults) }
+    }
     func emptyText(_ l: DisplayLanguage) -> String {
         if !configured { return l("アプリの受信箱でチャンネルを選択", "Choose channels in CordPeek’s Inbox") }
         if failed > 0 { return l("取得できないチャンネルがあります", "Some channels are unavailable") }
@@ -65,8 +98,12 @@ struct InboxFeed {
         guard let base = record.base, Profile.validID(channel.id) else { return nil }
         let url = base.appendingPathComponent("inbox").appendingPathComponent(channel.id)
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-        guard let (data, http) = try? await BotTransport.data(for: request), http.statusCode == 200,
-              data.count < 512 * 1024, let decoded = try? JSONDecoder().decode(ChannelPosts.self, from: data)
+        let route = CloudKeychain.read(base)
+        guard route?.member == nil || route?.member?.guild_id == record.guild,
+              let (data, http) = try? await BotTransport.send(request, route: route, using: BotTransport.direct),
+              http.statusCode == 200,
+              data.count < 512 * 1024, let decoded = try? JSONDecoder().decode(ChannelPosts.self, from: data),
+              decoded.inbox_member == route?.member?.id
         else { return nil }
         return decoded.entries(server: record, channel: channel)
     }

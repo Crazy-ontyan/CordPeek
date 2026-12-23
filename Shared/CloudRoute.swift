@@ -1,11 +1,21 @@
 import Foundation
 import Security
 
+struct MemberGrant: Codable, Equatable {
+    let id, key, guild_id: String
+    var header: String? {
+        guard Profile.validID(id), Profile.validID(guild_id),
+              key.range(of: #"^[0-9a-f]{64}\z"#, options: .regularExpression) != nil else { return nil }
+        return id + "." + key
+    }
+}
+
 // Credentials live only in the shared keychain, bound to one HTTPS origin.
 struct CloudRoute: Codable, Equatable {
     let origin: String
     let key: String
     var backup: String? = nil
+    var member: MemberGrant? = nil
 
     static func account(_ url: URL) -> String? {
         guard url.scheme == "https", url.user == nil, url.password == nil, url.fragment == nil,
@@ -30,6 +40,9 @@ struct CloudRoute: Codable, Equatable {
         var request = URLRequest(url: destination, cachePolicy: .reloadIgnoringLocalCacheData,
                                  timeoutInterval: original.timeoutInterval)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        if path == "/v1/config" || path.hasPrefix("/v1/inbox/"), let header = member?.header {
+            request.setValue(header, forHTTPHeaderField: "X-CordPeek-Member")
+        }
         return request
     }
 }
@@ -112,6 +125,26 @@ enum BotTransport {
         return route
     }
 
+    static func verifyMember(_ code: String, base: URL, guild: String, route: CloudRoute) async throws -> CloudRoute {
+        let code = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard code.range(of: #"^[0-9a-f]{32}\z"#, options: .regularExpression) != nil,
+              CloudRoute.account(base) == route.origin,
+              var request = route.request(URLRequest(url: base.appendingPathComponent("config"), timeoutInterval: 12))
+        else { throw Failure.pairing }
+        request.url = base.appendingPathComponent("member")
+        request.httpMethod = "POST"
+        request.httpBody = Data()
+        request.setValue(nil, forHTTPHeaderField: "X-CordPeek-Member")
+        request.setValue(code, forHTTPHeaderField: "X-CordPeek-Code")
+        let (data, http) = try await direct(request)
+        guard http.statusCode == 200, data.count < 2048,
+              let grant = try? JSONDecoder().decode(MemberGrant.self, from: data),
+              grant.header != nil, grant.guild_id == guild else { throw Failure.pairing }
+        var updated = route
+        updated.member = grant
+        return updated
+    }
+
     static func migratedAPI(_ raw: String) -> String {
         guard let old = URL(string: raw), old.host?.hasSuffix(".ts.net") == true,
               let previous = CloudKeychain.read(old), let link = Registration(previous.origin),
@@ -130,6 +163,10 @@ enum BotTransport {
     static func send(_ original: URLRequest, route: CloudRoute?,
                      using fetch: (URLRequest) async throws -> Result) async throws -> Result {
         if let route, let cloud = route.request(original) {
+            // Never retry a personal inbox request via a shared, unverified connection.
+            if cloud.value(forHTTPHeaderField: "X-CordPeek-Member") != nil {
+                return try await fetch(cloud)
+            }
             let backup = route.backup.flatMap { raw -> URLRequest? in
                 guard let link = Registration(raw), link.base.host?.hasSuffix(".ts.net") == true,
                       link.origin == raw, link.invite == nil, let url = cloud.url,

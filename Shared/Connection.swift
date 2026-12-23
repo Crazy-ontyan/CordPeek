@@ -5,6 +5,8 @@ struct BotConfig: Decodable {
     let user_ids: [String]
     let name: String
     var inbox_channels: [InboxChannel]? = nil
+    var inbox_link: Bool? = nil
+    var inbox_member: String? = nil
 
     var valid: Bool {
         Profile.validID(guild_id) && user_ids.count <= ActivityList.limit
@@ -36,7 +38,7 @@ struct BotConfig: Decodable {
 
     static func check(_ base: URL, route: CloudRoute? = nil) async throws -> BotConfig {
         let url = base.appendingPathComponent("config")
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 16)
         var test = request
         if let route {
             guard let cloud = route.request(request) else { throw BotTransport.Failure.pairing }
@@ -47,9 +49,11 @@ struct BotConfig: Decodable {
         if http.statusCode == 401 || http.statusCode == 403 { throw BotTransport.Failure.unauthorized }
         if http.statusCode == 409 { throw Failure.members }
         if http.statusCode == 503 { throw Failure.offline }
-        guard http.statusCode == 200, data.count < 256 * 1024,
+        guard http.statusCode == 200, data.count < 1024 * 1024,
               let config = try? JSONDecoder().decode(Self.self, from: data), config.valid
         else { throw Failure.incompatible }
+        guard config.inbox_member == route?.member?.id,
+              route?.member == nil || config.guild_id == route?.member?.guild_id else { throw Failure.unauthorized }
         return config
     }
 }

@@ -341,7 +341,7 @@ struct Check {
         }
     }
 
-    static func checkSourcesAndInbox() throws {
+    @MainActor static func checkSourcesAndInbox() throws {
         let id = "123456789012345678", user = "234567890123456789", other = "345678901234567890"
         let code = String(repeating: "b", count: 64)
         let link = Registration("https://bot.example.org/#invite=" + code)!
@@ -411,9 +411,25 @@ struct Check {
         precondition(posts[0].link.path == "/channels/\(other)/\(other)/\(user)")
         ReadPosts.mark([user], in: defaults)
         let feed = InboxFeed(posts: posts)
-        precondition(feed.unread(ReadPosts.ids(in: defaults)).map(\.id) == [id])
+        precondition(feed.unread(ReadPosts.ids(in: defaults), in: defaults).map(\.id) == [id])
         ReadPosts.mark([id], in: defaults)
-        precondition(feed.unread(ReadPosts.ids(in: defaults)).isEmpty)
+        precondition(feed.unread(ReadPosts.ids(in: defaults), in: defaults).isEmpty)
+        let marker = posts[0].position!
+        marker.advance(in: defaults)
+        precondition(marker.isRead(in: defaults) && posts[1].position!.isRead(in: defaults))
+        posts[1].position!.advance(in: defaults)
+        precondition(marker.isRead(in: defaults))
+        let newer = InboxPosition(URL(string: "https://discord.com/channels/\(other)/\(other)/\(other)")!)!
+        precondition(!newer.isRead(in: defaults))
+        let adjacent = InboxPosition(URL(string: "https://discord.com/channels/\(other)/\(user)/\(id)")!)!
+        precondition(!adjacent.isRead(in: defaults))
+        precondition(InboxPosition(URL(string: "https://fake.example/channels/\(other)/\(other)/\(other)")!) == nil)
+        precondition(feed.unread([], in: defaults).isEmpty)
+        var personal = route
+        personal.member = MemberGrant(id: user, key: code, guild_id: other)
+        precondition(personal.request(URLRequest(url: url))?.value(forHTTPHeaderField: "X-CordPeek-Member") == user + "." + code)
+        let publicAPI = link.base.appendingPathComponent("users/" + id)
+        precondition(personal.request(URLRequest(url: publicAPI))?.value(forHTTPHeaderField: "X-CordPeek-Member") == nil)
     }
 
     static func checkWidgetSharing() throws {
