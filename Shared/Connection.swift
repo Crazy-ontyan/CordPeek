@@ -53,7 +53,7 @@ struct BotConfig: Decodable {
               let config = try? JSONDecoder().decode(Self.self, from: data), config.valid
         else { throw Failure.incompatible }
         guard config.inbox_member == route?.member?.id,
-              route?.member == nil || config.guild_id == route?.member?.guild_id else { throw Failure.unauthorized }
+              route?.member == nil || config.guild_id == route?.member?.guild_id else { throw BotTransport.Failure.unauthorized }
         return config
     }
 }

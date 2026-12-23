@@ -176,7 +176,7 @@ private struct InboxChannels: View {
             if let linkedID { record.mentionID = linkedID }
         } catch BotTransport.Failure.unauthorized where linkedID != nil {
             linkedID = nil
-            error = l("連携が無効です。新しいコードで本人確認してください。",
+            self.error = l("連携が無効です。新しいコードで本人確認してください。",
                       "Link expired. Verify again with a new code.")
         } catch {
             self.error = l("取得できません。接続を確認してください。", "Could not load channels. Check the connection.")
