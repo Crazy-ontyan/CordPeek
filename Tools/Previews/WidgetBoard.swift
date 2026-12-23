@@ -120,9 +120,78 @@ private struct InboxBoard: View {
     }
 }
 
+// Exercise the real music views with local artwork and no server credentials.
+private struct MusicBoard: View {
+    let l: DisplayLanguage
+    let date = Date()
+    var expanded = false
+
+    private var reload: AnyView {
+        AnyView(Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .semibold))
+            .frame(width: 29, height: 29).background(.white.opacity(0.12), in: Circle()))
+    }
+
+    private var song: Profile {
+        let ms = date.timeIntervalSince1970 * 1000
+        let art = URL(string: "https://i.scdn.co/image/sample")!
+        let cover = UIGraphicsImageRenderer(size: CGSize(width: 164, height: 164)).image { _ in
+            UIImage(named: "DemoCover")?.draw(in: CGRect(x: 0, y: 0, width: 164, height: 164))
+        }
+        var profile = Profile(presence: Presence(
+            discord_user: .init(id: "", username: "sora", global_name: "Sora", avatar: nil),
+            discord_status: "online", activities: [],
+            spotify: .init(song: "Night Walk", artist: "Aoi", timestamps: .init(start: ms - 86000, end: ms + 124000),
+                           album_art_url: art.absoluteString),
+            listening_to_spotify: true))
+        profile.artworkImages[art] = cover.cgImage
+        return profile
+    }
+
+    private func card(_ profile: Profile, compact: Bool = false) -> some View {
+        ActivityCard(profile: profile, l: l, date: date, fetched: date.addingTimeInterval(-84),
+                     compact: compact, reload: reload)
+            .frame(width: compact ? 158 : 338, height: 158)
+            .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+    }
+
+    var body: some View {
+        let music = song
+        var group = ActivityList.sample.profiles
+        if let p = group[0].presence {
+            group[0].presence = Presence(discord_user: .init(id: "", username: "haru", global_name: "Haru", avatar: nil),
+                                         discord_status: "dnd", activities: p.activities,
+                                         spotify: p.spotify, listening_to_spotify: p.listening_to_spotify)
+        }
+        let profiles = expanded ? [music] : [music, group[1], group[0], group[2]]
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.15, green: 0.16, blue: 0.45),
+                                    Color(red: 0.26, green: 0.27, blue: 0.75)],
+                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3))
+            Image("NightRidge").resizable().frame(width: 1350, height: 375).offset(x: 114, y: 68)
+            HStack(spacing: 22) {
+                if expanded {
+                    VStack(spacing: 22) {
+                        card(music)
+                        card(.sample)
+                    }
+                } else {
+                    card(music, compact: true)
+                    card(music)
+                }
+                ActivityListCard(list: ActivityList(profiles: profiles), l: l, date: date,
+                                 fetched: date.addingTimeInterval(-84), reload: reload)
+                    .frame(width: 338, height: 338)
+                    .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+            }.shadow(color: .black.opacity(0.25), radius: 12, y: 7)
+        }.frame(width: 1010, height: 506).clipped()
+    }
+}
+
 @MainActor
 func renderReadmeCover() async throws {
     let language: DisplayLanguage = UserDefaults.standard.string(forKey: "language") == "ja" ? .ja : .en
+    try await renderBoard(MusicBoard(l: language), file: "music.png")
+    try await renderBoard(MusicBoard(l: language, expanded: true), file: "music-expanded.png")
     try await renderBoard(InboxBoard(l: language, vertical: false), file: "inbox.png")
     try await renderBoard(InboxBoard(l: language, vertical: true), file: "inbox-vertical.png",
                           size: CGSize(width: 390, height: 794))

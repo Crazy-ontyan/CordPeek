@@ -31,6 +31,20 @@ struct Check {
         let filter = ActivityFilter(" MINECRAFT, Spotify\nvisual studio code ")
         precondition(filter.hides("Visual Studio Code") && !filter.hides("Visual Studio"))
         let sample = Profile.sample.presence!
+        let playbackDate = Date(timeIntervalSince1970: 1000)
+        func testPlayback(_ start: Double?, _ end: Double?) -> Presence.NowPlaying {
+            Presence.NowPlaying(title: "Blue Hour", artist: "Nagi", timestamps: .init(start: start, end: end),
+                                coverURL: nil, player: "Apple Music")!
+        }
+        let song = testPlayback(924000, 1090000)
+        precondition(Presence.NowPlaying.length(song.playback(at: playbackDate)!) == "2:46")
+        precondition(Presence.NowPlaying.length(testPlayback(100000, 3823000).playback(at: playbackDate)!) == "1:02:03")
+        precondition(testPlayback(nil, 1090000).playback(at: playbackDate) == nil)
+        precondition(testPlayback(1000001, 1100000).playback(at: playbackDate) == nil)
+        precondition(testPlayback(900000, 1000000).playback(at: playbackDate) == nil)
+        precondition(Presence.Display(tracks: [song]).soloTrack == song)
+        precondition(Presence.Display(tracks: [song, song]).soloTrack == nil)
+        precondition(sample.display(at: .now, limit: 2).soloTrack == nil)
         precondition(sample.excluding(filter).display(at: .now).count == 0)
         let music = sample.excluding(ActivityFilter("minecraft")).display(at: .now, limit: 1).tracks.first!
         precondition(music.link(.apple).host == "music.apple.com")

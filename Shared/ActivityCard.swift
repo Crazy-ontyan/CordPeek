@@ -30,6 +30,108 @@ private struct ActivityBackground: View {
     }
 }
 
+private struct PlaybackLine: View {
+    let interval: ClosedRange<Date>
+    var showTimes = true
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ProgressView(timerInterval: interval, countsDown: false,
+                         label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                .progressViewStyle(.linear).tint(.mint).frame(height: 5)
+            if showTimes {
+                HStack(spacing: 4) {
+                    Text(timerInterval: interval, countsDown: false,
+                         showsHours: interval.upperBound.timeIntervalSince(interval.lowerBound) >= 3600)
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(verbatim: Presence.NowPlaying.length(interval)).fixedSize()
+                }.font(.cord(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.78))
+            }
+        }
+    }
+}
+
+/// The full playback layout is reserved for one track. Mixed activities share the available rows.
+private struct NowPlayingPanel: View {
+    @Environment(\.widgetLook) private var look
+    let profile: Profile
+    let track: Presence.NowPlaying
+    let date: Date
+    let compact: Bool
+    var expanded = false
+
+    private var clock: ClosedRange<Date>? { look.timers ? track.playback(at: date) : nil }
+
+    private var player: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "waveform").font(.system(size: 12, weight: .semibold))
+            Text(verbatim: track.player).font(.cord(size: 11, weight: .semibold)).lineLimit(1)
+        }.foregroundStyle(.mint)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: compact ? 2 : 3) {
+            Text(verbatim: track.title)
+                .font(.cord(size: compact ? 14 : 19, weight: .bold))
+                .lineLimit(compact || clock == nil || track.artist == nil ? 2 : 1)
+                .minimumScaleFactor(compact ? 0.9 : 0.82).truncationMode(.tail)
+                .multilineTextAlignment(.leading)
+            if let artist = track.artist {
+                Text(verbatim: artist).font(.cord(size: compact ? 12 : 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.78)).lineLimit(1).minimumScaleFactor(0.9)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func sleeve(_ side: CGFloat) -> some View {
+        if look.artwork {
+            Artwork(image: profile.artwork(for: track), album: true, side: side, demo: profile.demo)
+                .clipShape(RoundedRectangle(cornerRadius: side * 0.12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: side * 0.12, style: .continuous)
+                    .strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+        }
+    }
+
+    var body: some View {
+        GeometryReader { bounds in
+            let height = bounds.size.height
+            if expanded {
+                VStack(alignment: .leading, spacing: 7) {
+                    sleeve(min(164, max(88, height - 137)))
+                        .frame(maxWidth: .infinity)
+                    player
+                    details
+                    if let clock { PlaybackLine(interval: clock) }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if compact {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        sleeve(min(53, max(36, height - 55)))
+                        details
+                    }
+                    if let clock {
+                        PlaybackLine(interval: clock)
+                    } else {
+                        player
+                    }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                HStack(spacing: 13) {
+                    sleeve(min(100, max(58, height - 23)))
+                    VStack(alignment: .leading, spacing: 4) {
+                        player
+                        details
+                        if let clock {
+                            PlaybackLine(interval: clock).padding(.top, 4)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(maxHeight: .infinity)
+            }
+        }.contentShape(Rectangle())
+    }
+}
+
 struct ActivityCard: View {
     @Environment(\.widgetLook) private var look
     let profile: Profile
@@ -37,6 +139,7 @@ struct ActivityCard: View {
     let date: Date
     let fetched: Date
     var compact = false
+    var expanded = false
     var reload: AnyView? = nil
 
     private var inset: CGFloat { compact ? 10 : 14 }
@@ -77,49 +180,63 @@ struct ActivityCard: View {
         HStack(spacing: compact ? 7 : 10) {
             artwork(profile.artwork(for: track), album: true)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(track.title).font(titleFont).truncationMode(.tail)
-                    if !compact, let artist = track.artist {
-                        Text(artist).font(detailFont).opacity(0.75)
-                    }
-                }
-                if compact, let artist = track.artist { Text(artist).font(detailFont).opacity(0.75) }
-                if look.timers, let start = track.timestamps.begin, let end = track.timestamps.finish, start < end {
-                    ProgressView(timerInterval: start...end, countsDown: false,
-                                 label: { EmptyView() }, currentValueLabel: { EmptyView() })
-                        .progressViewStyle(.linear).tint(.green).frame(height: 5)
+                Text(verbatim: track.title).font(titleFont).truncationMode(.tail)
+                if let artist = track.artist { Text(verbatim: artist).font(detailFont).opacity(0.78) }
+                if look.timers, let clock = track.playback(at: date) {
+                    PlaybackLine(interval: clock, showTimes: false)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
+            if !compact, look.timers, let clock = track.playback(at: date) {
+                Text(verbatim: Presence.NowPlaying.length(clock))
+                    .font(detailFont.monospacedDigit()).foregroundStyle(.white.opacity(0.75))
+            }
+        }
+    }
+
+    @ViewBuilder private func trackBody(_ track: Presence.NowPlaying, solo: Bool) -> some View {
+        if solo {
+            NowPlayingPanel(profile: profile, track: track, date: date, compact: compact, expanded: expanded)
+        } else {
+            trackRow(track)
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let p = profile.presence {
+                let visible = p.display(at: date, limit: 2)
+                let music = visible.soloTrack != nil
                 HStack(spacing: compact ? 6 : 8) {
                     Face(index: 1, image: profile.image, size: compact ? 24 : 28)
                         .overlay(alignment: .bottomTrailing) {
                             Circle().fill(["online": Color.green, "idle": .yellow, "dnd": .red][p.discord_status] ?? .gray)
                                 .frame(width: 9, height: 9).overlay(Circle().stroke(look.theme.header, lineWidth: 2))
                         }
-                    Text(p.discord_user.global_name ?? p.discord_user.username).font(titleFont)
-                        .lineLimit(1).truncationMode(.tail).minimumScaleFactor(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(p.discord_user.global_name ?? p.discord_user.username).font(titleFont)
+                            .lineLimit(1).truncationMode(.tail).minimumScaleFactor(1)
+                        if music, compact, !profile.demo, reload != nil {
+                            UpdateAge(fetched: fetched, l: l)
+                        }
+                    }
                     Spacer(minLength: 0)
                     if profile.demo { Text(l("見本", "Demo")).cordFont(.caption2) }
                     else if !compact || reload == nil { UpdateAge(fetched: fetched, l: l).frame(maxWidth: 76) }
                     if let reload { reload }
                 }.padding(.horizontal, inset).padding(.vertical, 7)
                     .background(ActivityBackground(profile: profile))
-                if compact, !profile.demo, look.updated, reload != nil {
+                if compact, !music, !profile.demo, look.updated, reload != nil {
                     UpdateAge(fetched: fetched, l: l).padding(.horizontal, inset).padding(.top, 2)
                 }
-                let visible = p.display(at: date, limit: 2)
                 VStack(alignment: .leading, spacing: compact ? 8 : 9) {
                     ForEach(visible.games.indices, id: \.self) { i in gameRow(visible.games[i]) }
                     ForEach(visible.tracks.indices, id: \.self) { i in
                         let track = visible.tracks[i]
-                        if compact { trackRow(track) }
-                        else { Link(destination: track.link(look.music)) { trackRow(track) } }
+                        if compact { trackBody(track, solo: music) }
+                        else {
+                            Link(destination: track.link(look.music)) { trackBody(track, solo: music) }
+                                .buttonStyle(.plain)
+                        }
                     }
                     ForEach(visible.other.indices, id: \.self) { i in
                         let other = visible.other[i]
@@ -170,7 +287,8 @@ struct Artwork: View {
                 Image(album ? (alternate ? "DemoBlue" : "DemoCover") : (alternate ? "DemoBall" : "DemoGame")).resizable().scaledToFit()
             } else {
                 Image(systemName: album ? "music.note" : "gamecontroller.fill")
-                    .foregroundStyle(album ? Color.green : iris)
+                    .font(.system(size: side * 0.45, weight: .medium))
+                    .foregroundStyle(album ? Color.mint : iris)
             }
         }
         .frame(width: side, height: side)
@@ -190,6 +308,15 @@ struct ActivityListCard: View {
     var reload: AnyView? = nil
 
     var body: some View {
+        if list.profiles.count == 1, let profile = list.profiles.first,
+           profile.presence?.display(at: date, limit: 2).soloTrack != nil {
+            ActivityCard(profile: profile, l: l, date: date, fetched: fetched, expanded: true, reload: reload)
+        } else {
+            roster
+        }
+    }
+
+    private var roster: some View {
         VStack(spacing: 0) {
             HStack {
                 Text(l("アクティビティ", "Activity")).font(.cord(size: 16, weight: .bold))
@@ -226,6 +353,7 @@ struct ActivityListCard: View {
         let visible = p?.display(at: date, limit: 2) ?? Presence.Display()
         let status = p?.discord_status ?? ""
         let side: CGFloat = list.profiles.count > 3 ? 36 : 41
+        let cover: CGFloat = list.profiles.count > 3 ? 48 : list.profiles.count == 3 ? 60 : 80
         return HStack(spacing: 11) {
             Face(index: index + 1, image: profile.image, size: side)
                 .overlay(alignment: .bottomTrailing) {
@@ -256,17 +384,29 @@ struct ActivityListCard: View {
                 }
                 ForEach(visible.tracks.indices, id: \.self) { i in
                     let song = visible.tracks[i]
-                    Link(destination: song.link(look.music)) { HStack(spacing: 5) {
-                        Image(systemName: "music.note").foregroundStyle(.green).frame(width: 15)
-                        Text(song.summary).truncationMode(.tail)
-                    } }
-                    if visible.count == 1 || list.profiles.count < 4 {
-                        if look.timers, let start = song.timestamps.begin, let end = song.timestamps.finish, start < end {
-                            ProgressView(timerInterval: start...end, countsDown: false,
-                                         label: { EmptyView() }, currentValueLabel: { EmptyView() })
-                                .progressViewStyle(.linear).tint(.green).frame(height: 5).padding(.top, 2)
-                        }
-                    }
+                    Link(destination: song.link(look.music)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            if visible.count == 1 {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "waveform").foregroundStyle(.mint)
+                                    Text(verbatim: song.title).font(.cord(size: 13, weight: .semibold))
+                                }
+                                if let artist = song.artist {
+                                    Text(verbatim: artist).font(.cord(size: 11)).foregroundStyle(.white.opacity(0.78))
+                                }
+                            } else {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "music.note").foregroundStyle(.mint).frame(width: 15)
+                                    Text(verbatim: song.summary).truncationMode(.tail)
+                                }
+                            }
+                            if look.timers, visible.count == 1 || list.profiles.count < 4,
+                               let clock = song.playback(at: date) {
+                                PlaybackLine(interval: clock, showTimes: visible.count == 1 && list.profiles.count < 4)
+                                    .padding(.top, 2)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.buttonStyle(.plain)
                 }
                 ForEach(visible.other.indices, id: \.self) { i in
                     let other = visible.other[i]
@@ -286,7 +426,7 @@ struct ActivityListCard: View {
                             album: false, side: visible.count == 1 ? side : 30, demo: profile.demo, alternate: index == 2)
                 }
                 ForEach(visible.tracks.indices, id: \.self) { i in
-                    Artwork(image: profile.artwork(for: visible.tracks[i]), album: true, side: visible.count == 1 ? side : 30,
+                    Artwork(image: profile.artwork(for: visible.tracks[i]), album: true, side: visible.count == 1 ? cover : 30,
                             demo: profile.demo, alternate: index == 1)
                 }
             } }

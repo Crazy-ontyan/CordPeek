@@ -150,6 +150,20 @@ struct Presence: Decodable {
         }
 
 
+        // A partial or future timestamp is not enough for a playback clock.
+        func playback(at date: Date) -> ClosedRange<Date>? {
+            guard let start = timestamps.begin, let end = timestamps.finish,
+                  start <= date, date < end, (1...86400).contains(end.timeIntervalSince(start)) else { return nil }
+            return start...end
+        }
+
+        static func length(_ interval: ClosedRange<Date>) -> String {
+            let seconds = Int(interval.upperBound.timeIntervalSince(interval.lowerBound).rounded())
+            return seconds >= 3600
+                ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+                : String(format: "%d:%02d", seconds / 60, seconds % 60)
+        }
+
         var summary: String { artist.map { title + " · " + $0 } ?? title }
 
         init?(title: String?, artist: String?, timestamps: Times?, coverURL: URL?, player: String = "Spotify", trackID: String? = nil) {
@@ -187,6 +201,7 @@ struct Presence: Decodable {
         var tracks: [NowPlaying] = []
         var other: [Game] = []
         var count: Int { games.count + tracks.count + other.count }
+        var soloTrack: NowPlaying? { count == 1 ? tracks.first : nil }
     }
 
     func display(at date: Date, limit: Int = .max) -> Display {
@@ -292,7 +307,10 @@ struct Profile {
             async let banner = Peek.thumbnail(p.discord_user.bannerURL, maxPixels: 640)
             var images: [URL: CGImage] = [:]
             await withTaskGroup(of: (URL, CGImage?).self) { group in
-                for url in urls { group.addTask { (url, await Peek.thumbnail(url)) } }
+                for url in urls {
+                    let pixels = visible.tracks.contains { $0.coverURL == url } ? 288 : 128
+                    group.addTask { (url, await Peek.thumbnail(url, maxPixels: pixels)) }
+                }
                 for await (url, image) in group { images[url] = image }
             }
             return await Profile(presence: p, image: avatar, banner: banner, artworkImages: images,
