@@ -141,8 +141,8 @@ struct Gallery: View {
                 if kind == 2 {
                     Button { editor = .inbox } label: { Label(l("受信箱を開く", "Open Inbox"), systemImage: "tray") }
                 } else if kind == 3 {
-                    Text(l("「設定」→「受信箱」で本人確認をすると、あなたとBotに見える鍵付き通話も表示されます。「通話」ウィジェットでサーバーと任意のチャンネルIDを選びます。",
-                           "Verify in Settings → Inbox to include locked rooms visible to you and the bot. Select a server and optional channel ID in the Voice widget."))
+                    Text(l("「設定」→「受信箱」で本人確認をすると、あなたとBotに見える鍵付き通話も表示されます。「通話」ウィジェットの編集でサーバーを選び、VCを名前で指定するか「すべてのVC」を選びます。",
+                           "Verify in Settings → Inbox to include locked rooms visible to you and the bot. Edit the Voice widget, choose a server, then pick a channel by name or select All Voice Channels."))
                 } else {
                     let action: Editor = kind == 0 ? .friends : .servers
                     if target.isEmpty {

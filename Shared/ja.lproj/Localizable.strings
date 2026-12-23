@@ -52,6 +52,9 @@
 "YouTube Music" = "YouTube Music";
 "Voice" = "通話";
 "Members in voice channels" = "通話中のメンバーを表示";
+"Voice channel" = "ボイスチャンネル";
+"All voice channels" = "すべてのVC";
+"Choose another voice channel" = "VCを選び直してください";
 "Voice channel ID (optional)" = "ボイスチャンネルID（任意）";
 "Mark as read" = "既読にする";
 "Server" = "サーバー";

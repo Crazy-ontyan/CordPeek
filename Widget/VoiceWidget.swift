@@ -5,12 +5,26 @@ import WidgetKit
 struct VoiceOptions: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Voice"
     @Parameter(title: "Server") var server: SavedServer?
+    @Parameter(title: "Voice channel") var channel: VoiceChannelChoice?
+    // Preserve the stored identifier on widgets installed before the name picker.
     @Parameter(title: "Voice channel ID (optional)") var room: String?
     @Parameter(title: "Background", default: .discord) var theme: WidgetTheme
     @Parameter(title: "Show update age", default: true) var age: Bool
     @Parameter(title: "Show banners", default: true) var banners: Bool
     @Parameter(title: "Show nameplates", default: true) var plates: Bool
     @Parameter(title: "Language", default: .system) var language: DisplayLanguage
+
+    static var parameterSummary: some ParameterSummary {
+        Summary {
+            \.$server
+            \.$channel
+            \.$theme
+            \.$age
+            \.$banners
+            \.$plates
+            \.$language
+        }
+    }
 }
 
 struct VoiceEntry: TimelineEntry {
@@ -32,7 +46,7 @@ struct VoiceProvider: AppIntentTimelineProvider {
         let settings = WidgetStore.read()?.scope(configuration.server?.id)
         if context.isPreview && settings == nil { return placeholder(in: context) }
         let limit = context.family == .systemSmall ? 2 : context.family == .systemLarge ? 7 : 3
-        let server = await settings?.voice(room: configuration.room ?? "", limit: limit)
+        let server = await settings?.voice(room: configuration.room, selection: configuration.channel?.id, limit: limit)
             ?? Peek(name: "CordPeek", notice: .setup)
         return VoiceEntry(server: server, limit: limit,
                           language: settings?.displayLanguage(configuration.language) ?? configuration.language,

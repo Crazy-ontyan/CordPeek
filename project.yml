@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: 27
-    MARKETING_VERSION: "0.11.0"
+    CURRENT_PROJECT_VERSION: 28
+    MARKETING_VERSION: "0.11.1"
     DEVELOPMENT_LANGUAGE: en
 targets:
   CordPeek:

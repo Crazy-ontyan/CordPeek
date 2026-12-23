@@ -29,6 +29,24 @@ struct FavoriteName: Codable, Equatable {
     }
 }
 
+enum VoiceSelection {
+    static let all = "all"
+
+    static func identifier(server: String, room: String) -> String {
+        "\(server)/\(room)"
+    }
+
+    // A stale selection must never silently broaden to all rooms on a different server.
+    static func room(selection: String?, legacy: String?, server: String) -> String? {
+        guard let selection else { return legacy ?? "" }
+        if selection == all { return "" }
+        let parts = selection.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[0] == server, !parts[1].isEmpty,
+              parts[1].allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return String(parts[1])
+    }
+}
+
 /// An atomic snapshot keeps IDs paired with their intended API during edits.
 struct WidgetSettings: Codable, Equatable {
     let favorites: [String]
@@ -83,8 +101,28 @@ struct WidgetSettings: Codable, Equatable {
         return useSecond ? WidgetInput(second) : WidgetInput(first, fallback: serverSource)
     }
 
-    func voice(room: String, limit: Int) async -> Peek {
+    // Resolve only the directory. Opening the picker should never trigger artwork downloads.
+    func voiceChannels(using fetch: (URLRequest) async throws -> BotTransport.Result = BotTransport.data(for:)) async -> [Guild.Channel] {
+        struct Directory: Decodable { let channels: [Guild.Channel] }
         let input = server(second: false)
+        guard !shortcut, let dest = Destination(input.target), dest.server != "@me",
+              var request = Peek.guildRequest(dest, source: input.source) else { return [] }
+        request.timeoutInterval = 5
+        guard let (data, response) = try? await fetch(request), response.statusCode == 200,
+              let directory = try? JSONDecoder().decode(Directory.self, from: data) else { return [] }
+        var seen = Set<String>()
+        return directory.channels.filter {
+            !$0.id.isEmpty && $0.id.utf8.count <= 20 && $0.id.allSatisfy { $0.isASCII && $0.isNumber }
+                && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && seen.insert($0.id).inserted
+        }
+    }
+
+    func voice(room legacy: String?, selection: String? = nil, limit: Int) async -> Peek {
+        let input = server(second: false)
+        guard let room = VoiceSelection.room(selection: selection, legacy: legacy,
+                                             server: Destination(input.target)?.server ?? "") else {
+            return Peek(name: label, notice: .voiceUnavailable)
+        }
         return await Peek.load(input.target, label: label, shortcut: shortcut,
                                source: input.source, favorites: Set(favorites), rowLimit: limit,
                                voiceRoom: room.trimmingCharacters(in: .whitespacesAndNewlines))

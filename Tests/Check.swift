@@ -42,6 +42,7 @@ struct Check {
         var hidden = Peek.rosterDemo
         hidden.channels = []
         precondition(hidden.voiceParticipants().isEmpty)
+        await checkVoicePicker()
         try await checkCloud()
         checkRotation()
         var icons = guild
@@ -220,6 +221,45 @@ struct Check {
         precondition(voiceLink.notice == .shortcut && voiceLink.url == dest.url && voiceLink.rows.isEmpty)
         let shortcut = await Peek.load(link, label: "test", shortcut: true)
         precondition(shortcut.url == dest.url && shortcut.name == "test" && shortcut.notice == .shortcut)
+    }
+
+    static func checkVoicePicker() async {
+        let server = "123456789012345678"
+        let room = "223456789012345679"
+        let base = "https://example.org/v1/guilds"
+        let settings = WidgetSettings(favorites: [], source: "", first: server, second: "",
+                                      serverSource: base, label: "Voice", filter: "", shortcut: false, language: "ja")
+        let data = Data("""
+        {"channels":[{"id":"1","name":"談話室"},{"id":"\(room)","name":"談話室","locked":true},
+                     {"id":"1","name":"Repeated"},{"id":"all","name":"Invalid"}]}
+        """.utf8)
+        let channels = await settings.voiceChannels { request in
+            precondition(request.url?.absoluteString == base + "/" + server)
+            return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        precondition(channels.map(\.id) == ["1", room] && channels.last?.locked == true)
+        let denied = await settings.voiceChannels { request in
+            (data, HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!)
+        }
+        precondition(denied.isEmpty)
+        let pin = VoiceSelection.identifier(server: server, room: room)
+        precondition(VoiceSelection.room(selection: pin, legacy: "1", server: server) == room)
+        precondition(VoiceSelection.room(selection: nil, legacy: "1", server: server) == "1")
+        precondition(VoiceSelection.room(selection: VoiceSelection.all, legacy: "1", server: server) == "")
+        let changed = await settings.voice(room: "1", selection: VoiceSelection.identifier(server: "other", room: "1"), limit: 2)
+        precondition(changed.notice == .voiceUnavailable && changed.rows.isEmpty)
+        var empty = Peek.rosterDemo
+        empty.channels = channels
+        empty.selectVoiceRoom(room, serverID: server)
+        precondition(empty.name == "談話室" && empty.notice == nil && empty.rows.isEmpty)
+        precondition(empty.url?.lastPathComponent == room)
+        var renamed = Peek.rosterDemo
+        renamed.channels = [.init(id: "1", name: "Renamed")]
+        renamed.selectVoiceRoom("1", serverID: server)
+        precondition(renamed.name == "Renamed" && renamed.rows.count == 3)
+        var revoked = Peek.rosterDemo
+        revoked.selectVoiceRoom(room, serverID: server)
+        precondition(revoked.notice == .voiceUnavailable && revoked.rows.isEmpty)
     }
 
     static func checkAvatars() throws {

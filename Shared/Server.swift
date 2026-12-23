@@ -132,10 +132,11 @@ struct Guild: Decodable {
 }
 
 enum Notice {
-    case invalid, shortcut, unavailable, failed, limited, missing, disconnected, setup
+    case invalid, shortcut, unavailable, failed, limited, missing, disconnected, setup, voiceUnavailable
     func title(_ l: DisplayLanguage) -> String {
         switch self {
         case .setup: return l("長押しして設定", "Hold to set up")
+        case .voiceUnavailable: return l("VCを選び直してください", "Choose another voice channel")
         case .missing: return l("Botの対象IDを確認", "Check configured IDs")
         case .disconnected: return l("Botの接続を確認", "Check bot connection")
         case .invalid: return l("リンクを確認", "Check link")
@@ -314,6 +315,37 @@ struct Peek {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
+    static func guildRequest(_ dest: Destination, source: String) -> URLRequest? {
+        let endpoint: URL
+        if source.isEmpty {
+            endpoint = URL(string: "https://discord.com/api/v10/guilds/\(dest.server)/widget.json")!
+        } else {
+            guard let base = Profile.endpoint(source), !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { return nil }
+            endpoint = base.appendingPathComponent(dest.server)
+        }
+        var request = URLRequest(url: endpoint, timeoutInterval: 8)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        return request
+    }
+
+    mutating func selectVoiceRoom(_ room: String, serverID: String) {
+        guard !room.isEmpty else {
+            rows = voiceParticipants()
+            return
+        }
+        guard let channel = channels.first(where: { $0.id == room }) else {
+            rows = []
+            notice = .voiceUnavailable
+            return
+        }
+        rows = voiceParticipants(in: room)
+        name = channel.name
+        if Profile.validID(room) {
+            url = URL(string: "https://discord.com/channels/\(serverID)/\(room)")
+        }
+    }
+
     static func load(_ input: String, label: String, shortcut: Bool, roster: Bool = false, filter: String = "", source: String = "", favorites: Set<String> = [], rowLimit: Int = 5, voiceRoom: String? = nil) async -> Peek {
         if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return Peek(name: "CordPeek", notice: .setup) }
         guard let dest = Destination(input) else { return Peek(name: "Discord", notice: .invalid) }
@@ -322,16 +354,9 @@ struct Peek {
         if shortcut || dest.server == "@me" {
             return Peek(name: fallback, notice: .shortcut, url: dest.url)
         }
-        let endpoint: URL
-        if source.isEmpty {
-            endpoint = URL(string: "https://discord.com/api/v10/guilds/\(dest.server)/widget.json")!
-        } else {
-            guard let base = Profile.endpoint(source), !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else { return Peek(name: fallback, notice: .invalid) }
-            endpoint = base.appendingPathComponent(dest.server)
+        guard let request = guildRequest(dest, source: source) else {
+            return Peek(name: fallback, notice: .invalid)
         }
-        var request = URLRequest(url: endpoint, timeoutInterval: 8)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
         do {
             let (data, response) = try await BotTransport.data(for: request)
             let notice: Notice
@@ -354,7 +379,7 @@ struct Peek {
                 item.members = guild.roster(matching: "", favorites: item.favorites)
                 let summary = item.summaryMembers
                 if let voiceRoom {
-                    item.rows = item.voiceParticipants(in: voiceRoom.isEmpty ? nil : voiceRoom)
+                    item.selectVoiceRoom(voiceRoom, serverID: dest.server)
                 } else if roster {
                     item.rows = filter.isEmpty ? item.members : guild.roster(matching: filter, favorites: item.favorites)
                 }
