@@ -29,7 +29,7 @@ An unofficial iPhone widget for public Discord activity and server information.
 | Activity | Large | Up to four favorites by name. Each row shows two items at most, prioritizing games, music, then statuses. |
 | Activity | Lock Screen | Rectangular, inline and circular views of a favorite. |
 | Servers | Small, medium, large | A banner and online count, a pair of servers, or a member list. |
-| Voice | Small, medium, large | Members in voice and their channels. |
+| Voice | Small, medium, large | Participants across all voice channels or in one channel selected by name. |
 | Inbox | Large | Recent channel posts with individual and bulk read actions. |
 
 Online members, including idle and busy, appear first. Favorites lead each group. Long names and tracks end in an ellipsis. Medium and large server widgets prefer a game, then music, then online status. They omit custom statuses.
@@ -57,13 +57,13 @@ Captured with Build 22 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.11.0 · Build 27](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51277192321)** · [SHA-256](docs/build-27.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/3e5a3d1d2a7354adad1e602ea6cac650d4426c5e)
+**[v0.11.1 · Build 28](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51278435372)** · [SHA-256](docs/build-28.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/17b8525128932722e3ac4a1db7c330fda560358a)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 27 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 28 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 27 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 28 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -85,8 +85,9 @@ Changing **Default server** in Widgets also changes the Servers tab and any Serv
 
 1. Touch and hold the Home Screen and choose **CordPeek** in the widget gallery. For Lock Screen widgets, choose Activity in the Lock Screen editor.
 2. Open **Edit Widget** and choose a server or activity source to pin it independently of the app.
-3. Choose a person or enable Shuffle Favorites on small and medium widgets. Large widgets support up to four people with Choose Individually. Voice can be limited to a channel ID.
-4. Choose one of six backgrounds. Depending on the widget, hide banners, artwork, nameplates, progress bars, timers or the age of the last update.
+3. For Activity, choose a person or enable Shuffle Favorites on small and medium widgets. Large widgets support up to four people with Choose Individually.
+4. For Voice, select **Server → Voice Channel**. Search by name to pin a room or choose **All Voice Channels** to see everyone in voice. Duplicate names show the last digits of the channel ID. Existing ID settings apply until you make a new selection.
+5. Choose one of six backgrounds. Depending on the widget, hide banners, artwork, nameplates, progress bars, timers or the age of the last update.
 
 Use **Settings → Hidden apps** to filter apps by their Discord names, separated by commas or new lines. Tap a track to open Spotify, Apple Music or YouTube Music. CordPeek links directly to a Spotify track when an ID is available. Otherwise it searches by title and artist. Set your preferred service separately in the app and widgets.
 
