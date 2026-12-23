@@ -43,8 +43,8 @@ private struct WidgetBoard: View {
 private struct ChannelBoard: View {
     let l: DisplayLanguage
     let date: Date
-    var body: some View {
-        let feed = InboxFeed(posts: [
+    var feed: InboxFeed {
+        InboxFeed(posts: [
             InboxPost(id: "1", server: "Megabox", channel: "music", author: "Mio",
                       text: l("新しいプレイリストを作ったよ 🎧", "Made a new playlist 🎧"), attachment: false,
                       date: date.addingTimeInterval(-180), link: URL(string: "https://discord.com")!),
@@ -55,6 +55,8 @@ private struct ChannelBoard: View {
                       text: l("週末の写真を共有しました。", "Photos from the weekend are up!"), attachment: true,
                       date: date.addingTimeInterval(-2100), link: URL(string: "https://discord.com")!)
         ], configured: true)
+    }
+    var body: some View {
         HStack(spacing: 26) {
             InboxCard(feed: feed, fetched: date, l: l)
                 .frame(width: 338, height: 338)
@@ -78,22 +80,65 @@ private struct ChannelBoard: View {
     }
 }
 
-@MainActor
-func renderReadmeCover() async throws {
-    try await renderBoard(channels: true)
-    try await renderBoard(channels: false)
+private struct InboxBoard: View {
+    let l: DisplayLanguage
+    let vertical: Bool
+    let date = Date()
+
+    private func card(_ count: Int) -> some View {
+        let feed = ChannelBoard(l: l, date: date).feed
+        let reload = AnyView(Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .semibold))
+            .frame(width: 29, height: 29).background(.white.opacity(0.12), in: Circle()))
+        return InboxCard(feed: feed, fetched: date.addingTimeInterval(-120), l: l, limit: count, reload: reload)
+            .frame(width: count == 1 ? 158 : 338, height: count == 3 ? 338 : 158)
+            .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+            .shadow(color: .black.opacity(0.24), radius: 10, y: 6)
+    }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.15, green: 0.16, blue: 0.45),
+                                    Color(red: 0.26, green: 0.27, blue: 0.75)],
+                           startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3))
+            Image("NightRidge").resizable().scaledToFill()
+                .frame(width: vertical ? 390 : 1350, height: vertical ? 794 : 375)
+                .clipped().offset(x: vertical ? 0 : 114, y: vertical ? 0 : 68)
+            if vertical {
+                VStack(spacing: 22) {
+                    card(1)
+                    card(2)
+                    card(3)
+                }
+            } else {
+                HStack(spacing: 28) {
+                    card(1)
+                    card(2)
+                    card(3)
+                }
+            }
+        }.frame(width: vertical ? 390 : 1010, height: vertical ? 794 : 506).clipped()
+    }
 }
 
 @MainActor
-private func renderBoard(channels: Bool) async throws {
+func renderReadmeCover() async throws {
+    let language: DisplayLanguage = UserDefaults.standard.string(forKey: "language") == "ja" ? .ja : .en
+    try await renderBoard(InboxBoard(l: language, vertical: false), file: "inbox.png")
+    try await renderBoard(InboxBoard(l: language, vertical: true), file: "inbox-vertical.png",
+                          size: CGSize(width: 390, height: 794))
+    try await renderBoard(WidgetBoard(language: language, channels: true), file: "channels.png")
+    try await renderBoard(WidgetBoard(language: language), file: "cover.png")
+}
+
+@MainActor
+private func renderBoard<Content: View>(_ view: Content, file: String,
+                                        size: CGSize = CGSize(width: 1010, height: 506)) async throws {
     // A live hosting controller also renders UIKit-backed timed progress bars.
     // ImageRenderer substitutes placeholders for these controls.
-    let language: DisplayLanguage = UserDefaults.standard.string(forKey: "language") == "ja" ? .ja : .en
-    let url = URL.documentsDirectory.appending(path: channels ? "channels.png" : "cover.png")
-    let board = WidgetBoard(language: language, channels: channels).environment(\.colorScheme, .dark)
+    let url = URL.documentsDirectory.appending(path: file)
+    let board = view.environment(\.colorScheme, .dark)
     let host = UIHostingController(rootView: board)
     host.safeAreaRegions = []
-    let size = CGSize(width: 1010, height: 506)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 2
     format.opaque = true

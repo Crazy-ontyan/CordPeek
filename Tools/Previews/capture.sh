@@ -93,6 +93,8 @@ for lang in ja en; do
                 sleep 1
             done
             if [[ -s "$container/Documents/cover.png" ]]; then
+                mv "$container/Documents/inbox.png" "$out/inbox-$lang.png"
+                mv "$container/Documents/inbox-vertical.png" "$out/inbox-vertical-$lang.png"
                 mv "$container/Documents/channels.png" "$out/channels-$lang.png"
                 mv "$container/Documents/cover.png" "$out/cover-$lang.png"
             else
@@ -106,3 +108,5 @@ for lang in ja en; do
 done
 test -s "$out/cover-ja.png"
 test -s "$out/cover-en.png"
+test -s "$out/inbox-ja.png"
+test -s "$out/inbox-vertical-ja.png"
