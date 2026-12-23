@@ -154,15 +154,20 @@ private struct MusicBoard: View {
             .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
     }
 
-    var body: some View {
-        let music = song
+    private func profiles(for music: Profile) -> [Profile] {
+        if expanded { return [music] }
         var group = ActivityList.sample.profiles
         if let p = group[0].presence {
             group[0].presence = Presence(discord_user: .init(id: "", username: "haru", global_name: "Haru", avatar: nil),
                                          discord_status: "dnd", activities: p.activities,
                                          spotify: p.spotify, listening_to_spotify: p.listening_to_spotify)
         }
-        let profiles = expanded ? [music] : [music, group[1], group[0], group[2]]
+        return [music, group[1], group[0], group[2]]
+    }
+
+    var body: some View {
+        let music = song
+        let profiles = profiles(for: music)
         ZStack {
             LinearGradient(colors: [Color(red: 0.15, green: 0.16, blue: 0.45),
                                     Color(red: 0.26, green: 0.27, blue: 0.75)],
