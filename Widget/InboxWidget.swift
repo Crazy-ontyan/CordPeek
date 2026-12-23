@@ -13,6 +13,7 @@ struct InboxOptions: WidgetConfigurationIntent {
 
 struct InboxEntry: TimelineEntry {
     var date = Date()
+    var fetched = Date()
     let feed: InboxFeed
     let language: DisplayLanguage
     var look = WidgetLook()
@@ -28,21 +29,20 @@ struct InboxProvider: AppIntentTimelineProvider {
     }
     func snapshot(for configuration: InboxOptions, in context: Context) async -> InboxEntry {
         let settings = WidgetStore.read()
-        let records = settings?.book?.servers.filter { configuration.server == nil || configuration.server?.id == $0.id } ?? []
-        let feed = await InboxFeed.load(records)
-        return InboxEntry(feed: feed, language: settings?.displayLanguage(configuration.language) ?? configuration.language,
+        let snapshot = await InboxSnapshot.load(settings?.book?.servers ?? [], pinned: configuration.server?.id)
+        return InboxEntry(fetched: snapshot.fetched, feed: snapshot.feed, language: settings?.displayLanguage(configuration.language) ?? configuration.language,
                           look: WidgetLook(theme: configuration.theme, updated: configuration.age), previews: configuration.previews, limit: count(context.family))
     }
     func timeline(for configuration: InboxOptions, in context: Context) async -> Timeline<InboxEntry> {
         let entry = await snapshot(for: configuration, in: context)
-        return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(300)))
+        return Timeline(entries: [entry], policy: .after(entry.fetched.addingTimeInterval(InboxSnapshot.lifetime)))
     }
 }
 
 struct InboxWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: LiveWidgetKind.inbox.rawValue, intent: InboxOptions.self, provider: InboxProvider()) { entry in
-            InboxCard(feed: entry.feed, fetched: entry.date, l: entry.language, showText: entry.previews, limit: entry.limit,
+            InboxCard(feed: entry.feed, fetched: entry.fetched, l: entry.language, showText: entry.previews, limit: entry.limit,
                       reload: refreshButton(l: entry.language))
                 .environment(\.widgetLook, entry.look)
                 .containerBackground(for: .widget) { entry.look.theme.header }

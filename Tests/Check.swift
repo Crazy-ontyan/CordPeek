@@ -25,6 +25,7 @@ struct Check {
         precondition(LiveWidgetKind.allCases.map(\.rawValue) == ["PeekActivity", "DiscordPeek", "PeekVoice", "PeekInbox"])
         try checkWidgetSharing()
         try checkSourcesAndInbox()
+        try await checkInboxInteractions()
         try checkAvatars()
         try checkProfileBanners()
         let filter = ActivityFilter(" MINECRAFT, Spotify\nvisual studio code ")
@@ -396,6 +397,86 @@ struct Check {
                 return (Data(), HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!)
             }
             precondition(calls == ([200, 401].contains(status) ? 1 : 2))
+        }
+    }
+
+    @MainActor static func checkInboxInteractions() async throws {
+        let domain = "inbox-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: domain)!
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(domain)
+        defer {
+            defaults.removePersistentDomain(forName: domain)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let guild = "100000000000000001", other = "100000000000000002"
+        let room = "200000000000000001", secondRoom = "200000000000000002"
+        func post(_ id: Int, server: String = guild, channel: String = room) -> InboxPost {
+            let message = String(300000000000000000 + id)
+            let link = URL(string: "https://discord.com/channels/\(server)/\(channel)/\(message)")!
+            return InboxPost(id: message, server: "Server", channel: "General", author: "Mio",
+                             text: "hello", attachment: false, date: .now, link: link)
+        }
+        let items = [post(4), post(1), post(2), post(3, channel: secondRoom)]
+        let extra = post(5, server: other)
+        let source = InboxFeed(posts: items, configured: true)
+        func unread(_ feed: InboxFeed) -> [String] {
+            feed.unread(ReadPosts.ids(in: defaults), in: defaults).map(\.id)
+        }
+        ReadPosts.mark([items[0].id], in: defaults)
+        precondition(unread(source) == items.dropFirst().map(\.id))
+        let batch = InboxPosition.batch(items)
+        precondition(batch.split(separator: ",").count == 2)
+        InboxPosition.advanceAll(batch, in: defaults)
+        precondition(unread(source).isEmpty)
+        precondition(!post(6).position!.isRead(in: defaults))
+        precondition(!extra.position!.isRead(in: defaults))
+        InboxPosition.advanceAll(InboxPosition.batch([items[1], extra]), in: defaults)
+        precondition(extra.position!.isRead(in: defaults) && items[0].position!.isRead(in: defaults))
+        precondition(InboxPosition(compact: "wrong") == nil)
+        precondition(InboxPosition(compact: "1.2.3") == nil)
+        var first = ServerRecord(target: guild, title: "One", guildAPI: "https://example.org/v1/guilds")
+        first.subscriptions = [InboxChannel(id: room, name: "General")]
+        var second = ServerRecord(target: other, title: "Two", guildAPI: "https://example.org/v1/servers/\(other)/guilds")
+        second.subscriptions = [InboxChannel(id: secondRoom, name: "Games")]
+        let now = Date()
+        var requests = 0
+        var credentials = CloudRoute(origin: "https://example.org", key: String(repeating: "a", count: 64))
+        func snapshot(_ delay: TimeInterval, pin: String?) async -> InboxSnapshot {
+            await InboxSnapshot.load([first, second], pinned: pin, directory: dir, defaults: defaults,
+                                     now: now.addingTimeInterval(delay), route: { _ in credentials }) { records in
+                requests += 1
+                return InboxFeed(posts: records.count == 2 ? items + [extra] : items, configured: true)
+            }
+        }
+        let initial = await snapshot(0, pin: first.id)
+        precondition(requests == 1 && initial.feed.posts.count == items.count)
+        InboxSnapshot.didRead(at: now.addingTimeInterval(2), in: defaults)
+        let cached = await snapshot(3, pin: first.id)
+        precondition(requests == 1 && cached.fetched == initial.fetched && unread(cached.feed).isEmpty)
+        let all = await snapshot(4, pin: nil)
+        precondition(requests == 2 && all.feed.posts.count == 5)
+        InboxSnapshot.didRead(at: now.addingTimeInterval(5), in: defaults)
+        _ = await snapshot(6, pin: nil)
+        precondition(requests == 2)
+        credentials.member = MemberGrant(id: guild, key: String(repeating: "b", count: 64), guild_id: guild)
+        _ = await snapshot(7, pin: first.id)
+        precondition(requests == 3)
+        InboxSnapshot.didRead(at: now.addingTimeInterval(8), in: defaults)
+        first.mentionsOnly = true
+        _ = await snapshot(9, pin: first.id)
+        precondition(requests == 4)
+        InboxSnapshot.didRead(at: now.addingTimeInterval(10), in: defaults)
+        InboxSnapshot.forceRefresh(in: defaults)
+        _ = await snapshot(11, pin: first.id)
+        precondition(requests == 5)
+        InboxSnapshot.didRead(at: now.addingTimeInterval(320), in: defaults)
+        _ = await snapshot(321, pin: first.id)
+        precondition(requests == 6)
+        let missing = await snapshot(322, pin: "removed")
+        precondition(requests == 6 && !missing.feed.configured)
+        for file in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            precondition(!text.contains(credentials.key) && !text.contains(credentials.member!.key))
         }
     }
 

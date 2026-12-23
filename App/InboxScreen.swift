@@ -41,9 +41,10 @@ struct InboxScreen: View {
         return unread ? feed.unread(read) : feed.posts
     }
 
-    private func mark(_ list: [InboxPost]) {
-        ReadPosts.mark(list.map(\.id))
+    private func updateReadState() {
+        InboxSnapshot.didRead()
         read = ReadPosts.ids()
+        readRevision += 1
         WidgetCenter.shared.reloadTimelines(ofKind: LiveWidgetKind.inbox.rawValue)
     }
     private func refresh() async {
@@ -88,8 +89,7 @@ struct InboxScreen: View {
                         HStack {
                             Button {
                                 post.position?.advance()
-                                readRevision += 1
-                                WidgetCenter.shared.reloadAllTimelines()
+                                updateReadState()
                                 openURL(post.link)
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
@@ -103,7 +103,7 @@ struct InboxScreen: View {
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }.buttonStyle(.plain)
                             if !post.isRead(read) {
-                                Button { mark([post]) } label: {
+                                Button { ReadPosts.mark([post.id]); updateReadState() } label: {
                                     Image(systemName: "checkmark.circle").font(.title2).frame(width: 44, height: 44)
                                 }.buttonStyle(.borderless).accessibilityLabel(l("既読にする", "Mark as read"))
                             }
@@ -114,7 +114,10 @@ struct InboxScreen: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(l("閉じる", "Close")) { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(l("すべて既読", "Mark all read")) { mark(feed.posts) }.disabled(feed.unread(read).isEmpty)
+                        Button(l("すべて既読", "Mark all read")) {
+                            InboxPosition.advanceAll(InboxPosition.batch(feed.posts))
+                            updateReadState()
+                        }.disabled(feed.unread(read).isEmpty)
                     }
                 }
                 .refreshable { await refresh() }

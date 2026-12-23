@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct ChannelPosts: Decodable {
     struct Message: Decodable {
@@ -25,7 +26,7 @@ struct ChannelPosts: Decodable {
     }
 }
 
-struct InboxPost: Identifiable {
+struct InboxPost: Identifiable, Codable {
     let id, server, channel, author, text: String
     let attachment: Bool
     let date: Date
@@ -54,6 +55,15 @@ struct InboxPosition {
         guild = path[2]; channel = path[3]; message = path[4]
     }
 
+    var channelKey: String { "\(guild).\(channel)" }
+    var compact: String { "\(channelKey).\(message)" }
+
+    init?(compact: String) {
+        let parts = compact.components(separatedBy: ".")
+        guard parts.count == 3, parts.allSatisfy({ Profile.validID($0) && UInt64($0) != nil }) else { return nil }
+        guild = parts[0]; channel = parts[1]; message = parts[2]
+    }
+
     private var key: String { "inbox.through.v1.\(guild).\(channel)" }
     func isRead(in defaults: UserDefaults = ReadPosts.store) -> Bool {
         guard let last = defaults.string(forKey: key).flatMap(UInt64.init),
@@ -63,6 +73,24 @@ struct InboxPosition {
 
     @MainActor func advance(in defaults: UserDefaults = ReadPosts.store) {
         if !isRead(in: defaults) { defaults.set(message, forKey: key) }
+    }
+
+    // One cursor per channel, independent of the number of rows visible on screen.
+    static func batch(_ posts: [InboxPost]) -> String {
+        var latest: [String: InboxPosition] = [:]
+        for post in posts {
+            guard let position = post.position, position.message == post.id else { continue }
+            if let previous = latest[position.channelKey],
+               UInt64(previous.message)! >= UInt64(position.message)! { continue }
+            latest[position.channelKey] = position
+        }
+        return latest.values.map(\.compact).sorted().joined(separator: ",")
+    }
+
+    @MainActor static func advanceAll(_ batch: String, in defaults: UserDefaults = ReadPosts.store) {
+        for item in batch.split(separator: ",") {
+            InboxPosition(compact: String(item))?.advance(in: defaults)
+        }
     }
 }
 
@@ -76,12 +104,14 @@ enum ReadPosts {
     static func mark(_ values: [String], in defaults: UserDefaults = store) {
         let existing = ids(in: defaults)
         let merged = existing.union(values.filter(Profile.validID))
-        defaults.set(Array(merged.sorted { (UInt64($0) ?? 0) > (UInt64($1) ?? 0) }.prefix(5000)),
-                     forKey: "inbox.read.v1")
+        guard merged.count > existing.count else { return }
+        let result = merged.count <= 5000 ? Array(merged)
+            : Array(merged.sorted { (UInt64($0) ?? 0) > (UInt64($1) ?? 0) }.prefix(5000))
+        defaults.set(result, forKey: "inbox.read.v1")
     }
 }
 
-struct InboxFeed {
+struct InboxFeed: Codable {
     var posts: [InboxPost] = []
     var failed = 0
     var configured = false
@@ -126,5 +156,86 @@ struct InboxFeed {
         var seen = Set<String>()
         feed.posts = feed.posts.sorted { $0.date > $1.date }.filter { seen.insert($0.id).inserted }
         return feed
+    }
+}
+
+/// Only an interaction may reuse a recent feed. Regular timelines and explicit
+/// refreshes still check channel permissions and load posts from the service.
+struct InboxSnapshot: Codable {
+    let feed: InboxFeed
+    let fetched: Date
+    private let signature: Data
+    private static let interactionKey = "inbox.readInteraction.v1"
+    static let lifetime: TimeInterval = 300
+
+    static func didRead(at date: Date = .now, in defaults: UserDefaults = ReadPosts.store) {
+        defaults.set(date, forKey: interactionKey)
+    }
+
+    static func forceRefresh(in defaults: UserDefaults = ReadPosts.store) {
+        defaults.removeObject(forKey: interactionKey)
+    }
+
+    static var cacheDirectory: URL? {
+        WidgetStore.container?.url.appendingPathComponent("Library/Caches/CordPeekInbox", isDirectory: true)
+    }
+
+    // Only a digest of the selection is persisted, never the service or member keys.
+    private struct Scope: Encodable {
+        let record, guild, endpoint, label: String
+        let channels: [String]
+        let mentionsOnly: Bool
+        let mention: String
+        let route: CloudRoute?
+    }
+
+    static func load(_ records: [ServerRecord], pinned: String?,
+                     directory: URL? = cacheDirectory, defaults: UserDefaults = ReadPosts.store,
+                     now: Date = .now, route: (URL) -> CloudRoute? = CloudKeychain.read,
+                     fetch: ([ServerRecord]) async -> InboxFeed = InboxFeed.load) async -> Self {
+        let selected = records.filter { $0.bot && !$0.subscriptions.isEmpty && (pinned == nil || $0.id == pinned) }
+        let scopes = selected.map { server in
+            Scope(record: server.id, guild: server.guild, endpoint: server.guildAPI, label: server.title,
+                  channels: server.subscriptions.map(\.id), mentionsOnly: server.mentionsOnly,
+                  mention: server.mentionID, route: server.base.flatMap(route))
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let digest = (try? encoder.encode(scopes)).map { Data(SHA256.hash(data: $0)) }
+        let slot = SHA256.hash(data: Data((pinned ?? "all").utf8)).map { String(format: "%02x", $0) }.joined()
+        let file = directory?.appendingPathComponent(slot)
+        let fm = FileManager.default
+        guard !selected.isEmpty else {
+            if let file { try? fm.removeItem(at: file) }
+            return Self(feed: InboxFeed(), fetched: now, signature: Data())
+        }
+        if let file, let digest, let action = defaults.object(forKey: interactionKey) as? Date,
+           (0...20).contains(now.timeIntervalSince(action)),
+           let data = try? Data(contentsOf: file),
+           let cached = try? JSONDecoder().decode(Self.self, from: data),
+           cached.signature == digest, cached.fetched <= action,
+           (0..<lifetime).contains(now.timeIntervalSince(cached.fetched)) {
+            return cached
+        }
+
+        let feed = await fetch(selected)
+        let result = Self(feed: feed, fetched: now, signature: digest ?? Data())
+        guard let directory, let file, digest != nil, !Task.isCancelled else { return result }
+        do {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            for old in try fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey]) {
+                if let date = try? old.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                   now.timeIntervalSince(date) >= lifetime { try? fm.removeItem(at: old) }
+            }
+            let data = try JSONEncoder().encode(result)
+            #if os(iOS)
+            try data.write(to: file, options: [.atomic, .completeFileProtection])
+            #else
+            try data.write(to: file, options: .atomic)
+            #endif
+        } catch {
+            try? fm.removeItem(at: file)
+        }
+        return result
     }
 }

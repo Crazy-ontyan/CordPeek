@@ -56,6 +56,7 @@
 "All voice channels" = "すべてのVC";
 "Choose another voice channel" = "VCを選び直してください";
 "Voice channel ID (optional)" = "ボイスチャンネルID（任意）";
+"Mark all read" = "すべて既読にする";
 "Mark as read" = "既読にする";
 "Server" = "サーバー";
 "Select another server" = "サーバーを選び直す";

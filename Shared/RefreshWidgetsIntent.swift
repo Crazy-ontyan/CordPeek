@@ -10,6 +10,7 @@ struct RefreshWidgetsIntent: AppIntent {
     static var openAppWhenRun: Bool { false }
 
     func perform() async throws -> some IntentResult {
+        InboxSnapshot.forceRefresh()
         for kind in LiveWidgetKind.allCases {
             WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue)
         }
