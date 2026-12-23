@@ -57,13 +57,13 @@ Captured with Build 22 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.10.0 · Build 24](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51079950744)** · [SHA-256](docs/build-24.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/a9fd03a9084597e0d1ca8dc94e4aff3a5cb27817)
+**[v0.11.0 · Build 27](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51277192321)** · [SHA-256](docs/build-27.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/3e5a3d1d2a7354adad1e602ea6cac650d4426c5e)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 24 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 27 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 24 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 27 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -90,13 +90,18 @@ Changing **Default server** in Widgets also changes the Servers tab and any Serv
 
 Use **Settings → Hidden apps** to filter apps by their Discord names, separated by commas or new lines. Tap a track to open Spotify, Apple Music or YouTube Music. CordPeek links directly to a Spotify track when an ID is available. Otherwise it searches by title and artist. Set your preferred service separately in the app and widgets.
 
-### Inbox
+### Inbox and locked voice channels
 
-Open **Settings → Inbox**, choose a bot server and select channels. To filter for direct user mentions, enable **Only mentions of me** and choose your account.
+1. Run `/cordpeek` in the linked Discord server. Copy the private, single-use code within 10 minutes. Keep it secret.
+2. In CordPeek, open **Settings → Inbox → server name → Verify account**, paste the code and tap **Link this device**. This links both Inbox and Voice. Linking replaces the previous device for this member on that server. To revoke it, run `/cordpeek` with `unlink` set to True.
+3. Search for channels, choose subscriptions and save. **Select all** selects the current list. **Only mentions of me** filters for direct user mentions.
 
-- The operator must enable Inbox. CordPeek checks the latest 30 posts per selected channel. Only regular channels readable by the bot and everyone, including history, are eligible.
-- The large widget shows the three newest unread posts. Hide message previews in Edit Widget. Tap a post to open it in Discord.
-- Read status belongs to CordPeek on this device. CordPeek does not read DMs or change Discord read receipts.
+Before linking, only public channels are available. Once linked, the following rules apply.
+
+- **Inbox** checks the latest 30 posts per selected text, announcement, voice chat or active thread, including forum posts. Both the member and bot need visibility and history access. Private threads require membership or thread management rights. The operator’s allowlist applies. Age-restricted channels, archived threads and DMs are excluded.
+- **Voice** includes locked rooms visible to both the member and bot. Linking does not grant permission to join. Voice works independently of Inbox subscriptions.
+- **Tap a post** to mark that channel as read through the selected post in CordPeek and open it in Discord. A checkmark marks a single post or, in the header, all loaded posts. Read status stays local to this device and does not sync with Discord.
+- The large widget shows the three newest unread posts. Hide message previews in Edit Widget. Previously displayed content may remain visible until the next refresh after a permission change.
 
 <a id="privacy"></a>
 

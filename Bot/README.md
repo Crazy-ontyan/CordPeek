@@ -17,7 +17,7 @@ sudo bash Bot/install.sh
 sudo cordpeek-setup
 ```
 
-対話画面でHTTPSの公開元、受信箱の有無、対象チャンネルID、サーバーID、Botトークンを指定します。トークンはサーバーにだけ保存します。受信箱はチャンネルIDを指定するとその範囲に限定されます。空欄の場合も、Botと全員が閲覧・履歴参照できる年齢制限のないテキストチャンネルだけが対象です。
+対話画面でHTTPSの公開元、受信箱の有無、対象チャンネルID、サーバーID、Botトークンを指定します。トークンはサーバーにだけ保存します。受信箱はチャンネルIDを指定するとその範囲に限定されます。空欄の場合は個々の権限で判定します。親チャンネルを許可すると、その中で権限のある進行中のスレッドも対象です。
 
 専用ホストのHTTPSリバースプロキシから同じマシンの `127.0.0.1:8788` に転送してください。Authorizationヘッダーを保持し、リダイレクト、キャッシュ、ヘッダーや本文の記録を無効にします。他のポートを公開しないでください。認証なしの `/v1/config` が401を返すことを確認します。
 
@@ -28,9 +28,15 @@ sudo cordpeek-invite
 
 登録用URLは10分間、1回限り有効です。新しく発行すると前の未使用URLは無効になります。登録する本人だけに安全な方法で渡してください。URLのコピーや画面共有には注意してください。
 
+## 本人確認と通話
+
+受信箱を有効にして登録用URLを設定すると、Botは対象サーバーに `/cordpeek` を登録します。Botの招待とアプリコマンドの利用権限を確認してください。本人とBotが見られる通話を表示します。投稿を取得するには両者に履歴参照権限も必要です。
+
+以前の版から更新するときは `sudo bash Bot/install.sh` を実行し、中継があれば [対応する経路](../Worker/README.md) を更新してください。リバースプロキシで `X-CordPeek-Code` と `X-CordPeek-Member` を転送し、ログには保存しないでください。Botの通話情報は投稿取得のチャンネル許可リストとは別に判定します。
+
 ## Access model
 
-A bot instance serves one guild. Each enrolled device can access the roster, members’ shared activity and all eligible inbox channels on that instance. A device’s channel selection and mention filters control its display. Configure the server’s channel allowlist to limit access for every device. Issue invitations only to people entitled to that entire scope.
+A bot instance serves one guild. An enrolled device can access the roster, shared activity and public channels. Personal access additionally requires a private code issued to the member in Discord. A successful exchange invalidates the previous personal key for that member. The service stores only a digest per member under its protected state directory. Use `/cordpeek unlink:True` to revoke a personal link. Removing the state files with the service stopped revokes all personal links. A device’s channel selection and mention filters control its display. Configure the server’s channel allowlist to limit access for every device. Issue invitations only to people entitled to that entire scope.
 
 A successful enrollment stores a shared service key in the device keychain. To revoke all devices, stop the service, rotate the key in the protected pairing file, update any optional gateway verifier, restart the service and enroll trusted devices again. Removing an entry on one phone does not revoke other copies. Never share the pairing file, Discord token or enrollment links in issues or logs.
 
