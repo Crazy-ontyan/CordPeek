@@ -11,7 +11,7 @@ from copy import copy
 import discord
 from aiohttp.test_utils import AioHTTPTestCase, TestClient, TestServer
 
-from cordpeek import main, valid_origin, redeem, Gateway, Pairing, Settings, api, presence
+from cordpeek import InboxLinks, main, valid_origin, redeem, Gateway, Pairing, Settings, api, presence
 
 GUILD = 123456789012345678
 USER = 234567890123456789
@@ -326,6 +326,9 @@ class TestBot(AioHTTPTestCase):
             self.assertEqual(len(post["text"]), 500)
             self.assertEqual(post["mentions"], [str(USER)])
             self.assertEqual((await remote.get(f"/v1/inbox/{USER}", headers=auth)).status, 404)
+            room.overwrites = {USER: Obj(view_channel=False, read_message_history=None)}
+            self.assertEqual((await remote.get(url, headers=auth)).status, 404)
+            room.overwrites = {}
             permission.read_message_history = False
             self.assertEqual((await remote.get(url, headers=auth)).status, 404)
             permission.read_message_history = True
@@ -340,6 +343,91 @@ class TestBot(AioHTTPTestCase):
             self.assertEqual((await remote.get(url, headers=auth)).status, 404)
         with self.assertRaises(ValueError):
             Settings.parse(str(GUILD), inbox=True, channels="invalid")
+
+    async def test_personal_inbox(self):
+        gateway = self.gateway
+        guild = gateway.get_guild(GUILD)
+        guild.id = GUILD
+        guild.me, guild.default_role = Obj(id=OTHER + 20), Obj(id=GUILD)
+        access = {guild.me.id, USER}
+        def permissions(member):
+            return Obj(view_channel=member.id in access, read_message_history=member.id in access,
+                       manage_threads=False)
+        async def history(*, limit):
+            if False:
+                yield
+        def make_room(id):
+            return Obj(id=id, name="test", history=history, is_nsfw=lambda: False, permissions_for=permissions)
+        room = make_room(OTHER)
+        thread = make_room(OTHER+3)
+        thread.parent_id = room.id
+        thread.parent = room
+        thread.is_private = lambda: True
+        thread.fetch_member = AsyncMock(side_effect=lambda uid: Obj(id=uid))
+        guild.text_channels = [room]
+        guild.voice_channels = [make_room(OTHER+1)]
+        guild.stage_channels = [make_room(OTHER+2)]
+        guild.threads = [thread]
+        settings = Settings(GUILD, inbox=True)
+        gateway.command_id = "987"
+        auth = {"Authorization": "Bearer " + self.pair.key}
+        endpoint = f"/v1/inbox/{room.id}"
+        with tempfile.TemporaryDirectory() as state:
+            links = gateway.links = InboxLinks(Path(state))
+            interaction = Obj(data={"name": "cordpeek", "id": "987"}, user=self.member, guild_id=GUILD,
+                              type=discord.InteractionType.application_command,
+                              response=Obj(send_message=AsyncMock()))
+            await Gateway.on_interaction(gateway, interaction)
+            self.assertTrue(interaction.response.send_message.await_args.kwargs["ephemeral"])
+            code = next(iter(links.codes))
+            self.assertIn(code, interaction.response.send_message.await_args.args[0])
+            app = api(gateway, settings, None, self.pair, cloud=True)
+            async with TestClient(TestServer(app)) as remote:
+                self.assertEqual((await remote.get(endpoint, headers=auth)).status, 404)
+                self.assertEqual((await remote.post("/v1/member", headers={"X-CordPeek-Code": code})).status, 401)
+                claim = dict(auth, **{"X-CordPeek-Code": code})
+                grant = await (await remote.post("/v1/member", headers=claim)).json()
+                self.assertEqual(grant["id"], str(USER))
+                self.assertEqual((await remote.post("/v1/member", headers=claim)).status, 403)
+                token = grant["id"] + "." + grant["key"]
+                linked = dict(auth, **{"X-CordPeek-Member": token})
+                self.assertIs(InboxLinks(Path(state)).resolve(guild, token), self.member)
+                fake = dict(auth, **{"X-CordPeek-Member": str(OTHER) + "." + grant["key"]})
+                self.assertEqual((await remote.get(endpoint, headers=fake)).status, 403)
+                conf = await (await remote.get("/v1/config", headers=linked)).json()
+                self.assertEqual([c["id"] for c in conf["inbox_channels"]], [str(OTHER+i) for i in range(4)])
+                self.assertEqual((await remote.get(endpoint, headers=linked)).status, 200)
+                thread.fetch_member = AsyncMock(side_effect=discord.ClientException("no access"))
+                self.assertEqual((await remote.get(f"/v1/inbox/{thread.id}", headers=linked)).status, 404)
+                for who in (USER, guild.me.id):
+                    access.remove(who)
+                    self.assertEqual((await remote.get(endpoint, headers=linked)).status, 404)
+                    access.add(who)
+                async def revoke_during_read(*, limit):
+                    access.remove(USER)
+                    if False:
+                        yield
+                room.history = revoke_during_read
+                self.assertEqual((await remote.get(endpoint, headers=linked)).status, 404)
+                access.add(USER)
+                interaction.data["options"] = [{"name": "unlink", "value": True}]
+                await Gateway.on_interaction(gateway, interaction)
+                self.assertEqual((await remote.get(endpoint, headers=linked)).status, 403)
+
+    async def test_link_expiry_and_rotation(self):
+        guild = self.gateway.get_guild(GUILD)
+        guild.id = GUILD
+        with tempfile.TemporaryDirectory() as state:
+            links = InboxLinks(Path(state))
+            with patch("cordpeek.time.monotonic", return_value=10):
+                old = links.issue(USER)
+            with patch("cordpeek.time.monotonic", return_value=611):
+                self.assertIsNone(links.exchange(guild, old))
+            grant = links.exchange(guild, links.issue(USER))
+            token = str(USER) + "." + grant["key"]
+            self.assertIs(links.resolve(guild, token), self.member)
+            links.exchange(guild, links.issue(USER))
+            self.assertIsNone(links.resolve(guild, token))
 
     async def test_invitation_expires_and_cannot_be_replayed(self):
         import hashlib

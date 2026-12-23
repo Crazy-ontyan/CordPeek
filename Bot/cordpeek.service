@@ -7,6 +7,8 @@ ConditionPathExists=/etc/cordpeek.env
 [Service]
 Type=simple
 DynamicUser=yes
+StateDirectory=cordpeek
+StateDirectoryMode=0700
 RuntimeDirectory=cordpeek
 RuntimeDirectoryMode=0700
 WorkingDirectory=/opt/cordpeek

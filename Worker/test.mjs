@@ -52,3 +52,30 @@ test("Only POST with an invitation reaches the registration verifier", async () 
   assert.equal((await worker.fetch(send("Invite " + key), { ...env, BOT })).status, 401)
   assert.ok(forwarded)
 })
+
+test("Link only paired devices and limit member headers to inbox routes", async () => {
+  const id = "123456789012345678"
+  const code = "b".repeat(32)
+  const member = id + "." + "c".repeat(64)
+  const send = async (path, method, auth, value, token) => {
+    const req = new Request("https://example.org" + path, { method, headers: {
+      Authorization: auth, "X-CordPeek-Code": value, "X-CordPeek-Member": token
+    }})
+    const BOT = { fetch(r) {
+      assert.equal(r.method, method)
+      assert.equal(r.headers.get("X-CordPeek-Code"), path === "/v1/member" ? code : null)
+      assert.equal(r.headers.get("X-CordPeek-Member"), path === "/v1/config" || path.includes("/inbox/") ? member : null)
+      return Response.json({})
+    }}
+    return (await worker.fetch(req, { ...env, BOT })).status
+  }
+  const auth = "Bearer " + key
+  assert.equal(await send("/v1/member", "POST", "", code, member), 401)
+  assert.equal(await send("/v1/member", "GET", auth, code, member), 404)
+  assert.equal(await send("/v1/member", "POST", auth, "bad", member), 403)
+  assert.equal(await send("/v1/member", "POST", auth, code, member), 200)
+  assert.equal(await send("/v1/config", "GET", auth, code, id), 403)
+  for (const path of ["/v1/config", "/v1/inbox/" + id, "/v1/users/" + id, "/health"]) {
+    assert.equal(await send(path, "GET", auth, code, member), 200)
+  }
+})

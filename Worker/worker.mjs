@@ -23,7 +23,9 @@ export default {
     const url = new URL(request.url)
     const enroll = request.method === "POST" && url.protocol === "https:" && !url.port &&
       !url.username && !url.password && url.pathname === "/v1/enroll" && !url.search
-    if (!enroll && (request.method !== "GET" || !permitted(url))) return error(404)
+    const link = request.method === "POST" && url.protocol === "https:" && !url.port &&
+      !url.username && !url.password && url.pathname === "/v1/member" && !url.search
+    if (!enroll && !link && (request.method !== "GET" || !permitted(url))) return error(404)
     const auth = request.headers.get("Authorization") || ""
     if (!/^[a-f0-9]{64}$/.test(env.PAIR_SHA256 || "")) return error(401)
     if (enroll) {
@@ -35,11 +37,23 @@ export default {
       if (!crypto.subtle.timingSafeEqual(digest, expected)) return error(401)
     }
 
+    const headersToSend = { Authorization: auth }
+    if (link) {
+      const code = request.headers.get("X-CordPeek-Code") || ""
+      if (!/^[0-9a-f]{32}$/.test(code)) return error(403)
+      headersToSend["X-CordPeek-Code"] = code
+    } else if (url.pathname === "/v1/config" || url.pathname.startsWith("/v1/inbox/")) {
+      const member = request.headers.get("X-CordPeek-Member")
+      if (member !== null) {
+        if (!/^[1-9][0-9]{14,19}\.[0-9a-f]{64}$/.test(member)) return error(403)
+        headersToSend["X-CordPeek-Member"] = member
+      }
+    }
     // A fixed destination and a fresh request prevent forwarding identity headers.
     const target = "http://127.0.0.1:8788" + url.pathname + url.search
     try {
       const response = await env.BOT.fetch(new Request(target, {
-        method: enroll ? "POST" : "GET", headers: { Authorization: auth }, redirect: "manual",
+        method: request.method, headers: headersToSend, redirect: "manual",
       }))
       if (![200, 401, 403, 404, 409, 429, 503].includes(response.status) ||
           !response.headers.get("content-type")?.startsWith("application/json")) return error(502)
