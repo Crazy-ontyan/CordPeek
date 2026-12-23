@@ -30,7 +30,7 @@ An unofficial iPhone widget for public Discord activity and server information.
 | Activity | Lock Screen | Rectangular, inline and circular views of a favorite. |
 | Servers | Small, medium, large | A banner and online count, a pair of servers, or a member list. |
 | Voice | Small, medium, large | Participants across all voice channels or in one channel selected by name. |
-| Inbox | Small, medium, large | The latest one, two or three unread posts. Medium and large support bulk read actions. |
+| Inbox | Small, medium, large | The latest one, two or three unread posts. All sizes support individual and bulk read actions. |
 
 Online members, including idle and busy, appear first. Favorites lead each group. Long names and tracks end in an ellipsis. Medium and large server widgets prefer a game, then music, then online status. They omit custom statuses.
 
@@ -57,13 +57,13 @@ Captured with Build 22 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.12.0 · Build 29](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51280967118)** · [SHA-256](docs/build-29.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/881d51b69fb12d3065036d127f197094a47e1574)
+**[v0.12.1 · Build 30](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51341705137)** · [SHA-256](docs/build-30.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/4890535cc5d168229b5be757ce8cd67db5d29a7e)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 29 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 30 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 29 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 30 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -105,14 +105,15 @@ Before linking, only public channels are available. Once linked, the following r
 
 - **Inbox** checks the latest 30 posts per selected text, announcement, voice chat or active thread, including forum posts. Both the member and bot need visibility and history access. Private threads require membership or thread management rights. The operator’s allowlist applies. Age-restricted channels, archived threads and DMs are excluded.
 - **Voice** includes locked rooms visible to both the member and bot. Linking does not grant permission to join. Voice works independently of Inbox subscriptions.
-- **Tap a post** to mark that channel as read through the selected post in CordPeek and open it in Discord. The checkmark marks a single post. Medium and large widgets also have a header action to mark all loaded posts read. Read status stays local to this device and does not sync with Discord.
+- **Tap a post** to mark that channel as read through the selected post in CordPeek and open it in Discord. Read status stays local to this device and does not sync with Discord.
+- **The white checkmark beside a post** marks just that post read. **The mint checkmark in the header** marks each included channel read through its latest loaded post, including posts that don’t fit on screen. Pinning a server limits this action to that server.
 - Small, medium and large widgets show the latest one, two and three unread posts respectively. Hide message previews in Edit Widget. Previously displayed content may remain visible until the next refresh after a permission change.
 
 <a id="privacy"></a>
 
 ## Privacy and refresh behavior
 
-CordPeek sends server, user and selected channel IDs to the source you choose. Inbox uses post text for display and stores post IDs for read status. Consider who can see your widgets and Lock Screen. Invitation codes are redeemed once. The shared keychain stores access credentials. Artwork loads from Discord and music providers. Opening a song shares its track ID or search terms with the selected service.
+CordPeek sends server, user and selected channel IDs to the source you choose. Inbox stores post IDs for read status. To show read actions promptly, the widget caches posts in protected local storage and reuses the feed for up to five minutes after fetching it. The refresh button always requests fresh data. Consider who can see your widgets and Lock Screen. Invitation codes are redeemed once. The shared keychain stores access credentials. Artwork loads from Discord and music providers. Opening a song shares its track ID or search terms with the selected service.
 
 Only activity shared with the selected service is visible. Friends-only activity may be unavailable. Check [Discord’s sharing settings](https://support.discord.com/hc/en-us/articles/7931156448919).
 
