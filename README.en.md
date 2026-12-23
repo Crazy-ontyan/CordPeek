@@ -13,7 +13,7 @@ An unofficial iPhone widget for public Discord activity and server information.
 [![WidgetKit](https://img.shields.io/badge/WidgetKit-5554DC)](Widget)
 [![GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-00694F)](LICENSE)
 
-**[Download](#download) · [Set up](#setup) · [Privacy](#privacy) · [Build](#build) · [日本語](README.md)**
+**[Download](#download) · [Set up](#setup) · [Widget stacks](#widget-stack) · [Privacy](#privacy) · [Build](#build) · [日本語](README.md)**
 
 <img src="docs/cover-en.png" width="100%" alt="Four friends in a large activity widget, a game and music, a server without a banner and a three-member server list">
 
@@ -59,13 +59,13 @@ Captured with Build 22 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.13.0 · Build 31](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51343881164)** · [SHA-256](docs/build-31.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/ca5c8cbc8d1876ceefcd2d9430f8b67a7e13a25b)
+**[v0.14.0 · Build 32](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51352386263)** · [SHA-256](docs/build-32.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/bf94382387106387abd6f12403fe7e142eaf5d81)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 31 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 32 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 31 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 32 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
@@ -96,6 +96,22 @@ Changing **Default server** in Widgets also changes the Servers tab and any Serv
 **Shuffle Favorites** cycles through games first, then music, then other activities such as streaming. It shuffles within each group. When nobody is active, it rotates through online, idle and Do Not Disturb favorites. If everyone is offline, all favorites are eligible. Custom statuses alone do not raise priority.
 
 Use **Settings → Hidden apps** to filter apps by their Discord names, separated by commas or new lines. Tap a track to open Spotify, Apple Music or YouTube Music. CordPeek links directly to a Spotify track when an ID is available. Otherwise it searches by title and artist. Set your preferred service separately in the app and widgets.
+
+<a id="widget-stack"></a>
+
+### Swipe between favorites on the Home Screen
+
+Create an [iPhone widget stack](https://support.apple.com/en-us/118610) once, then change the order of your favorites in CordPeek.
+
+1. In **Widgets → Activity**, choose Small or Medium. If you have multiple sources, select one. Tap **Reorder favorites**, drag the people you want to the top in your preferred order, then tap **Done**.
+2. Add one **Activity** widget per person to your Home Screen. Use the **same size** for all of them. A stack holds up to 10 widgets.
+3. Touch and hold each widget and choose **Edit Widget**. Turn **Sync with App** on and shuffle off. If you pin an activity source, choose the same one for each widget.
+4. Leave **Favorite member** empty. Set **Position if no name** to `1` for the first widget, `2` for the second, `3` for the third, and so on.
+5. Touch and hold an empty area of the Home Screen, then drag the widgets onto one another. Tap **Done** and **swipe up or down** on the stack.
+
+**For manual switching**, touch and hold the stack, choose **Edit Stack** and turn off **Smart Rotate** and **Widget Suggestions**. You can also rearrange the widgets here.
+
+**To keep a person in place**, select their name under **Favorite member**. A name takes priority over the number, so reordering favorites keeps that person on the widget. On Build 31, choose a different name for each widget before stacking. Numbered positions are available starting with Build 32.
 
 ### Inbox and locked voice channels
 

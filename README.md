@@ -13,7 +13,7 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
 [![WidgetKit](https://img.shields.io/badge/WidgetKit-5554DC)](Widget)
 [![GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-00694F)](LICENSE)
 
-**[IPAの入手](#download) · [ウィジェットの設定](#setup) · [データの扱い](#privacy) · [ビルド](#build) · [English](README.en.md)**
+**[IPAの入手](#download) · [ウィジェットの設定](#setup) · [上下スワイプ](#widget-stack) · [データの扱い](#privacy) · [ビルド](#build) · [English](README.en.md)**
 
 <img src="docs/cover-ja.png" width="100%" alt="4人のアクティビティ一覧、個人のゲームと音楽、バナー未設定のサーバー、3人のサーバー一覧">
 
@@ -59,13 +59,13 @@ Build 22の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで
 
 **iOS 17以降のiPhone** に対応しています。配布IPAにはApp Groupsの指定を残すための仮署名が付いています。インストール時にご自身のAppleアカウントで再署名します。
 
-**[v0.13.0 · Build 31 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51343881164)** · [SHA-256](docs/build-31.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/ca5c8cbc8d1876ceefcd2d9430f8b67a7e13a25b)
+**[v0.14.0 · Build 32 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51352386263)** · [SHA-256](docs/build-32.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/bf94382387106387abd6f12403fe7e142eaf5d81)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 31の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 32の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 31はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 32はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 
@@ -96,6 +96,22 @@ Build 31はGitHub Actionsでビルドとウィジェットの同梱を検証済�
 **ランダム表示**はゲーム、音楽、その他の活動（配信や視聴など）の順に一巡し、同じ優先度の中で順番をシャッフルします。活動中の人がいないときはオンラインの人（退席中・取り込み中を含む）、全員がオフラインのときは全員が候補です。カスタムステータスだけでは優先されません。
 
 「設定 → 非表示にするアプリ」でDiscord上のアプリ名を改行かカンマで区切ると、ホームとウィジェットで非表示になります。曲をタップするとSpotify、Apple Music、YouTube Musicで開けます。Spotifyの曲IDがない場合などは曲名とアーティスト名を検索します。アプリと各ウィジェットで開くサービスを選べます。
+
+<a id="widget-stack"></a>
+
+### 上下スワイプで表示する人を切り替える
+
+iPhoneの[ウィジェットスタック](https://support.apple.com/ja-jp/118610)を使います。最初にホーム画面で重ねておけば、あとはCordPeekでお気に入りの順番を変えられます。
+
+1. CordPeekの **ウィジェット → アクティビティ** で「小」か「中」を選びます。取得先が複数ある場合は、使いたいサーバーなどを選びます。**お気に入りを並べ替える** で見たい人を上から順に並べ、「完了」をタップします。
+2. ホーム画面に **同じサイズ** の「アクティビティ」を人数分追加します。1つのスタックに最大10枚まで重ねられます。
+3. 各ウィジェットを長押しして **ウィジェットを編集** を開きます。「アプリと自動連携」をオン、ランダム表示をオフにします。取得先を固定する場合は、すべて同じ取得先を選びます。
+4. **「表示する人」は空欄** のまま、**「名前未指定時の順番」** に `1`、`2`、`3` … と1枚ずつ違う番号を指定します。
+5. ホーム画面の空いた場所を長押しし、ウィジェットを別のウィジェットの上にドラッグして重ねます。「完了」をタップして、スタックを **上下にスワイプ** します。
+
+**手動で切り替えたいとき** は、スタックを長押しして **スタックを編集** を開き、「スマートローテーション」と「ウィジェットの提案」をオフにします。ここでウィジェット自体の順番も変えられます。
+
+**特定の人に固定したいとき** は、「表示する人」で名前を選びます。名前が番号より優先されるので、お気に入りを並べ替えても表示する人は変わりません。Build 31では各ウィジェットに別々の名前を指定してから重ねてください。番号指定はBuild 32から使えます。
 
 ### 受信箱と鍵付き通話
 
