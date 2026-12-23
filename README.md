@@ -32,6 +32,8 @@ CordPeekは、ボイスチャンネルの参加者も確認できる非公式の
 | 通話 | 小・中・大 | 全VCの参加者一覧、または名前で選んだVCの参加者 |
 | 受信箱 | 小・中・大 | 最新の未読を1件・2件・3件表示。全サイズで個別既読と一括既読に対応 |
 
+音楽だけを再生中のときは、ジャケットを大きく表示し、曲名とアーティスト名を別の行に配置します。再生の開始・終了時刻が届くと、再生バーに経過時間と曲の長さを添えます。大サイズで1人を選ぶとジャケットが中央に表示されます。ゲームも起動中なら、ゲームと曲を上下に並べます。
+
 メンバー一覧ではオンライン（退席中・取り込み中を含む）を優先し、同じ区分では★を先に表示します。長い名前や曲名は末尾を省略します。サーバーの中・大ではゲーム、音楽、オンライン状態の順に1件を選び、カスタムステータスは表示しません。
 
 アバターデコレーション、ネームプレート、プロフィールバナーは静止画で表示します。サーバー専用のプロフィールを優先し、バナーがなければ単色です。通常のプロフィールバナーはBotが5分間キャッシュします。
@@ -57,13 +59,13 @@ Build 22の見本データをiPhone 17 Pro（iOS 26.2）のシミュレータで
 
 **iOS 17以降のiPhone** に対応しています。配布IPAにはApp Groupsの指定を残すための仮署名が付いています。インストール時にご自身のAppleアカウントで再署名します。
 
-**[v0.12.1 · Build 30 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51341705137)** · [SHA-256](docs/build-30.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/4890535cc5d168229b5be757ce8cd67db5d29a7e)
+**[v0.13.0 · Build 31 の実行結果](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51343881164)** · [SHA-256](docs/build-31.sha256) · [対応するソース](https://github.com/Crazy-ontyan/CordPeek/tree/ca5c8cbc8d1876ceefcd2d9430f8b67a7e13a25b)
 
 1. GitHubにログインし、実行結果の **Artifacts → CordPeek** からZIPをダウンロードします。保存期限が切れていたら、[Build IPA](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) で緑のチェックが付いた新しいビルドを選ぶか、[ソースからビルド](#build)してください。
-2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 30の展開後のIPA** 用です。
+2. ZIPを展開し、`CordPeek.ipa` をiPhoneの「ファイル」に保存します。上のSHA-256は **Build 31の展開後のIPA** 用です。
 3. [SideStore](https://sidestore.io/) の **My Apps → ＋** でIPAを選びます。拡張機能を削除するか聞かれたら、**保持**してください。削除するとウィジェットが使えません。
 
-Build 30はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
+Build 31はGitHub Actionsでビルドとウィジェットの同梱を検証済みです。実機での動作は未確認です。
 
 <a id="setup"></a>
 

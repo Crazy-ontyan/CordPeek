@@ -32,6 +32,8 @@ An unofficial iPhone widget for public Discord activity and server information.
 | Voice | Small, medium, large | Participants across all voice channels or in one channel selected by name. |
 | Inbox | Small, medium, large | The latest one, two or three unread posts. All sizes support individual and bulk read actions. |
 
+When music is the only activity, a larger cover appears alongside separate lines for the track and artist. If the player shares start and end times, the progress bar shows elapsed time and track length. Pin one person on a large widget for a centered cover. If a game is active too, the widget shows the game and track in separate rows.
+
 Online members, including idle and busy, appear first. Favorites lead each group. Long names and tracks end in an ellipsis. Medium and large server widgets prefer a game, then music, then online status. They omit custom statuses.
 
 Avatar decorations, nameplates and profile banners appear as still images. Server profiles take priority. Missing banners leave a solid background. The bot caches global banner results for five minutes.
@@ -57,13 +59,13 @@ Captured with Build 22 sample data on the iPhone 17 Pro simulator running iOS 26
 
 CordPeek requires an **iPhone running iOS 17 or later**. The IPA is ad hoc signed to preserve App Group entitlements. Sign it again with your Apple account during installation.
 
-**[v0.12.1 · Build 30](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51341705137)** · [SHA-256](docs/build-30.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/4890535cc5d168229b5be757ce8cd67db5d29a7e)
+**[v0.13.0 · Build 31](https://github.com/Crazy-ontyan/CordPeek/actions/runs/51343881164)** · [SHA-256](docs/build-31.sha256) · [Corresponding source](https://github.com/Crazy-ontyan/CordPeek/tree/ca5c8cbc8d1876ceefcd2d9430f8b67a7e13a25b)
 
 1. Sign in to GitHub and download **CordPeek** under **Artifacts** on the workflow run. If it has expired, choose a recent successful [Build IPA run](https://github.com/Crazy-ontyan/CordPeek/actions/workflows/ipa.yml) or [build from source](#build).
-2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 30 IPA**.
+2. Extract the ZIP and save `CordPeek.ipa` to Files on your iPhone. The checksum above applies only to the **extracted Build 31 IPA**.
 3. In [SideStore](https://sidestore.io/), open **My Apps → +** and choose the IPA. **Keep the app extensions** when prompted. Removing them removes the widgets.
 
-Build 30 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
+Build 31 passed the GitHub Actions build and package checks, including verification of the WidgetKit extension. It has not been tested on a physical iPhone.
 
 <a id="setup"></a>
 
