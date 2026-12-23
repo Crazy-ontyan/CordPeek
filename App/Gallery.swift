@@ -166,6 +166,7 @@ struct Gallery: View {
                                 if !large {
                                     Text(l("「ウィジェットを編集」でランダム表示をオフにし、「表示する人」からお気に入りの名前を選びます。",
                                            "In Edit Widget, turn off Shuffle Favorites and choose a name under Favorite member."))
+                                    FavoriteOrderButton(l: l, book: $book)
                                     Text(l("「お気に入りをランダム表示」はゲーム、音楽、その他の活動の順で約5分ごとに切り替えます。活動中の人がいないときはオンラインの人を優先します。",
                                            "Shuffle Favorites rotates about every five minutes, starting with games, then music, then other activities. When no one is active, online favorites come first."))
                                 } else {
@@ -203,6 +204,69 @@ struct Gallery: View {
         }.background(Ink.canvas).toolbar(.hidden, for: .navigationBar)
             .onChange(of: ids) { _,_ in person = 0; page = 0 }
             .onChange(of: target) { _,_ in copied = "" }
+    }
+}
+
+private struct FavoriteOrderButton: View {
+    let l: DisplayLanguage
+    @Binding var book: ServerBook
+    @EnvironmentObject private var library: Library
+    @State private var editing = false
+    @State private var order: [String] = []
+
+    private var title: String { l("お気に入りを並べ替える", "Reorder favorites") }
+
+    var body: some View {
+        if book.favorites.count > 1 {
+            Button {
+                order = book.favorites
+                editing = true
+            } label: {
+                Label(title, systemImage: "list.number").frame(minHeight: 44)
+            }.sheet(isPresented: $editing) { editor }
+        }
+    }
+
+    private var editor: some View {
+        let names = book.provider?.names ?? (book.activity.isEmpty ? book.lanyardNames :
+            FavoriteName.collect(favorites: order, members: [], people: library.people))
+        return NavigationStack {
+            List {
+                Section {
+                    ForEach(Array(order.enumerated()), id: \.element) { index, id in
+                        HStack {
+                            Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
+                                .frame(minWidth: 26, alignment: .trailing)
+                            VStack(alignment: .leading) {
+                                Text(names[id]?.display ?? "…\(id.suffix(4))").lineLimit(1)
+                                if let username = names[id]?.username {
+                                    Text("@\(username)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                            }
+                        }
+                    }.onMove { order.move(fromOffsets: $0, toOffset: $1) }
+                } header: {
+                    Text(book.providerTitle)
+                } footer: {
+                    Text(l("同じサイズのアクティビティを人数分追加し、ランダム表示をオフにします。「表示する人」は空欄にして「名前未指定時の順番」に1、2、3…と入力します。ホーム画面で重ねると上下にスワイプできます。",
+                           "Add one Activity widget per person, all the same size. Turn off shuffle, leave Favorite member empty and set Position if no name to 1, 2, 3 and so on. Stack them on the Home Screen and swipe up or down."))
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(l("キャンセル", "Cancel")) { editing = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(l("完了", "Done")) {
+                        book.setFavorites(order, server: book.activity)
+                        editing = false
+                    }
+                }
+            }
+        }
     }
 }
 

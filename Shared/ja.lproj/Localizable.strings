@@ -21,6 +21,7 @@
 "Refresh all CordPeek widgets without opening the app." = "CordPeekを開かずにすべてのウィジェットに更新をリクエストします。";
 "Sync with App" = "アプリと自動連携";
 "Favorite" = "お気に入り";
+"Position if no name" = "名前未指定時の順番";
 "Favorite member" = "表示する人";
 "Choose individually" = "個別に選ぶ";
 "Member 1" = "1人目";

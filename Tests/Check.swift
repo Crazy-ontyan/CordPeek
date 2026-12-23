@@ -612,7 +612,10 @@ struct Check {
         precondition(firstPage.source == source && firstPage.target == ids.prefix(4).joined(separator: ","))
         precondition(shared.activity(large: true, position: 2).target == ids.suffix(2).joined(separator: ","))
         precondition(shared.activity(large: false, position: 3).target == ids[2])
-        precondition(shared.activity(large: false, position: Int.max).target == ids[0])
+        for invalid in [Int.min, 0, ids.count + 1, Int.max] {
+            precondition(shared.activity(large: false, position: invalid).target.isEmpty)
+            precondition(shared.activity(large: true, position: invalid).target == firstPage.target)
+        }
         // The selected ID wins over a legacy position, regardless of the favorite order.
         let pin = shared.activity(large: false, position: 1, memberID: ids[2])
         precondition(pin.target == ids[2] && pin.source == source)
@@ -648,6 +651,9 @@ struct Check {
         precondition(WidgetStore.read(from: url) == named)
         let reordered = WidgetSettings(favorites: [ids[2], ids[0]], source: source, first: ids[0], second: "",
                                        serverSource: "", label: "", filter: "", shortcut: false, language: "ja")
+        precondition(reordered.activity(large: false, position: 1).target == ids[2])
+        precondition(reordered.activity(large: false, position: 2).target == ids[0])
+        precondition(reordered.activity(large: false, position: 3).target.isEmpty)
         precondition(reordered.activity(large: false, position: 2, memberID: ids[2]).target == ids[2])
         precondition(reordered.activity(large: false, position: 2, memberID: ids[1]).target.isEmpty)
         let remaining = reordered.activity(large: true, position: 1, largeMemberIDs: picks)

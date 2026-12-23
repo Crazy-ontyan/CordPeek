@@ -173,6 +173,7 @@ struct Personal: WidgetConfigurationIntent {
     @Parameter(title: "Shuffle favorites (small and medium)", default: false) var shuffle: Bool
     @Parameter(title: "Activity source") var provider: ActivitySource?
     @Parameter(title: "Favorite member") var member: FavoriteMember?
+    @Parameter(title: "Position if no name", default: 1) var favoritePosition: Int
     @Parameter(title: "Choose individually", default: false) var chooseIndividually: Bool
     @Parameter(title: "Member 1") var firstMember: FavoriteMember?
     @Parameter(title: "Member 2") var secondMember: FavoriteMember?
@@ -254,6 +255,7 @@ struct Personal: WidgetConfigurationIntent {
                             \.$provider
                             \.$shuffle
                             \.$member
+                            \.$favoritePosition
                             \.$language
                             \.$theme
                             \.$age
@@ -292,6 +294,7 @@ struct ActivityEntry: TimelineEntry {
     var privateSource = false
     var linked = false
     var needsSelection = false
+    var missingPosition = false
     var look = WidgetLook()
 }
 
@@ -308,7 +311,8 @@ struct ActivityProvider: AppIntentTimelineProvider {
             ? [configuration.firstMember, configuration.secondMember,
                configuration.thirdMember, configuration.fourthMember].compactMap { $0?.id }
             : nil
-        let input = settings?.activity(large: large, position: configuration.position,
+        let position = large ? configuration.position : (configuration.shuffle ? 1 : configuration.favoritePosition)
+        let input = settings?.activity(large: large, position: position,
                                        memberID: selected, largeMemberIDs: picks)
             ?? (individual || (configuration.syncWithApp && configuration.provider != nil) ? WidgetInput("") : WidgetInput(configuration.user ?? "", fallback: configuration.source ?? ""))
         if context.isPreview && input.target.isEmpty { return placeholder(in: context) }
@@ -318,7 +322,9 @@ struct ActivityProvider: AppIntentTimelineProvider {
         return ActivityEntry(date: .now, fetched: .now, list: list,
                              language: settings?.displayLanguage(configuration.language) ?? configuration.language,
                              privateSource: !input.source.isEmpty, linked: settings != nil,
-                             needsSelection: settings != nil && (individual || selected != nil) && input.target.isEmpty, look: configuration.look)
+                             needsSelection: settings != nil && (individual || selected != nil) && input.target.isEmpty,
+                             missingPosition: settings != nil && !large && selected == nil && position != 1 && input.target.isEmpty,
+                             look: configuration.look)
     }
     private func entries(_ first: ActivityEntry, until next: Date = .distantFuture) -> [ActivityEntry] {
         let changes = first.list.changes(after: first.date).filter { $0 < next }.map {
@@ -384,6 +390,11 @@ struct ActivityContent: View {
         Group {
             if family == .accessoryRectangular || family == .accessoryInline || family == .accessoryCircular {
                 LockActivity(entry: entry, family: family).privacySensitive()
+            } else if entry.missingPosition {
+                Label(entry.language("この順番にお気に入りがいません。番号を変更してください。",
+                                     "No favorite here. Choose another position."),
+                      systemImage: "list.number")
+                    .cordFont(.subheadline).foregroundStyle(.white).padding()
             } else if entry.needsSelection && family == .systemLarge {
                 Label(entry.language("「ウィジェットを編集」でお気に入りから最大4人を選択",
                                      "Choose up to four favorites in Edit Widget"),

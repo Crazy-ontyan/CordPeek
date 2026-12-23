@@ -88,10 +88,14 @@ struct WidgetSettings: Codable, Equatable {
             }
             return WidgetInput(selected.joined(separator: ","), fallback: source)
         }
-        let width = large ? ActivityList.limit : 1
-        let slot = position > 0 && position <= (favorites.count + width - 1) / width ? position - 1 : 0
-        let selected = favorites.dropFirst(slot * width).prefix(width).joined(separator: ",")
-        return WidgetInput(selected, fallback: source)
+        if !large {
+            // A removed stack slot must not show a duplicate of the first favorite.
+            guard position > 0, position <= favorites.count else { return WidgetInput("", fallback: source) }
+            return WidgetInput(favorites[position - 1], fallback: source)
+        }
+        let group = position > 0 ? ActivityList.page(favorites, index: position - 1) : []
+        let selected = group.isEmpty ? Array(favorites.prefix(ActivityList.limit)) : group
+        return WidgetInput(selected.joined(separator: ","), fallback: source)
     }
 
     func server(second useSecond: Bool) -> WidgetInput {
