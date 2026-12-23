@@ -204,6 +204,33 @@ enum WidgetStore {
     }
 }
 
+struct ActivityHint: Decodable {
+    let type: Int
+    let name: String
+    let end: Double?
+
+    func priority(at date: Date, filter: ActivityFilter) -> FavoritePriority? {
+        guard (end ?? .infinity) > date.timeIntervalSince1970 * 1000,
+              !filter.hides(name) else { return nil }
+        switch type {
+        case 0: return Presence.Game.isPlayer(name) ? .music : .game
+        case 2: return .music
+        case 1, 3, 5: return .other
+        default: return nil
+        }
+    }
+}
+
+enum FavoritePriority: Int, CaseIterable, Codable {
+    case game, music, other, online, offline
+
+    static func rank(online: Bool, hints: [ActivityHint], at date: Date, filter: ActivityFilter) -> Self {
+        guard online else { return .offline }
+        return hints.compactMap { $0.priority(at: date, filter: filter) }
+            .min { $0.rawValue < $1.rawValue } ?? .online
+    }
+}
+
 /// A shuffled cycle persists across WidgetKit reloads. A refresh within the
 /// same five-minute slot updates the data without jumping to another person.
 struct FavoriteRotation: Codable {
@@ -224,38 +251,65 @@ struct FavoriteRotation: Codable {
         return (0..<count).map { ids[(offset + $0) % ids.count] }
     }
 
-    static func cycle(favorites: [String], online: Set<String>, at date: Date,
+    let ranks: [String: FavoritePriority]
+
+    static func cycle(favorites: [String], priorities: [String: FavoritePriority], at date: Date,
                       previous: FavoriteRotation?) -> FavoriteRotation {
-        let available = favorites.filter { online.contains($0) }
-        let others = favorites.filter { !online.contains($0) }
-        if let previous, Set(previous.ids) == Set(favorites),
-           previous.ids.count == favorites.count,
-           date >= previous.start,
-           date.timeIntervalSince(previous.start) < interval * Double(favorites.count),
-           Set(previous.ids.prefix(available.count)) == Set(available) {
+        let known = favorites.filter { priorities[$0] != nil }
+        let candidates = known.isEmpty ? favorites : known
+        let active = candidates.filter { (priorities[$0] ?? .offline).rawValue < FavoritePriority.online.rawValue }
+        let online = candidates.filter { priorities[$0] == .online }
+        let pool = !active.isEmpty ? active : !online.isEmpty ? online : candidates
+        let ranks = Dictionary(uniqueKeysWithValues: Set(pool).map { ($0, priorities[$0] ?? .offline) })
+        if let previous, previous.ranks == ranks, date >= previous.start,
+           date.timeIntervalSince(previous.start) < interval * Double(ranks.count) {
             return previous
         }
-        var order = available.shuffled() + others.shuffled()
-        if let last = previous?.upcoming(at: date.addingTimeInterval(-interval), count: 1).first,
-           order.first == last, order.count > 1, available.count != 1 {
+        var order: [String] = []
+        for tier in FavoritePriority.allCases {
+            order += ranks.keys.filter { ranks[$0] == tier }.shuffled()
+        }
+        if order.count > 1, ranks[order[0]] == ranks[order[1]],
+           let last = previous?.upcoming(at: date.addingTimeInterval(-interval), count: 1).first,
+           order.first == last {
             order.swapAt(0, 1)
         }
-        return FavoriteRotation(ids: order, start: date)
+        return FavoriteRotation(ids: order, start: date, ranks: ranks)
     }
 }
 
 extension WidgetSettings {
-    // Query the private roster once instead of loading every member's artwork.
-    func onlineIDs() async -> Set<String> {
-        guard BotConfig.linked(serverSource: serverSource, source: source),
-              let dest = Destination(first), dest.server != "@me", !shortcut,
-              let url = Profile.endpoint(serverSource)?.appendingPathComponent(dest.server) else { return [] }
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4)
-        guard let (data, response) = try? await BotTransport.data(for: request),
-              response.statusCode == 200,
-              let guild = try? JSONDecoder().decode(Guild.self, from: data),
-              guild.member_favorites == true else { return [] }
-        return Set(guild.members.filter { $0.online && $0.bot != true }.compactMap(\.id))
+    func favoritePriorities() async -> [String: FavoritePriority] {
+        let filter = ActivityFilter(excluded ?? "")
+        var ranks: [String: FavoritePriority] = [:]
+        let ids = Set(favorites)
+        if BotConfig.linked(serverSource: serverSource, source: source),
+           let dest = Destination(first), dest.server != "@me", !shortcut,
+           let request = Peek.guildRequest(dest, source: serverSource),
+           let (data, response) = try? await BotTransport.data(for: request),
+           response.statusCode == 200, let guild = try? JSONDecoder().decode(Guild.self, from: data),
+           guild.member_favorites == true {
+            for member in guild.members where member.bot != true {
+                guard let id = member.id, ids.contains(id) else { continue }
+                if !member.online { ranks[id] = .offline }
+                else if let hints = member.hints {
+                    ranks[id] = .rank(online: true, hints: hints, at: .now, filter: filter)
+                }
+            }
+        }
+        // Lanyard and older bridges lack activity hints. Skip images during ranking.
+        let missing = favorites.filter { ranks[$0] == nil }
+        let list = await ActivityList.loadFavorites(missing) { await Profile.fetch($0, source: source, artwork: false) }
+        for profile in list.profiles {
+            guard let id = profile.requestedID, let presence = profile.presence else { continue }
+            var hints = presence.activities.map { ActivityHint(type: $0.type, name: $0.name, end: $0.timestamps?.end) }
+            if let song = presence.song(at: .now) {
+                hints.append(ActivityHint(type: 2, name: "Spotify", end: song.timestamps.end))
+            }
+            ranks[id] = .rank(online: ["online", "idle", "dnd"].contains(presence.discord_status),
+                              hints: hints, at: .now, filter: filter)
+        }
+        return ranks
     }
 }
 

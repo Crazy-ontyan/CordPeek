@@ -31,8 +31,8 @@ struct Gallery: View {
         if kind == 0 { return source }
         return target == first ? serverSource : ""
     }
-    private var small: Bool { kind == 0 ? size == 0 : kind == 1 && layout.small }
-    private var large: Bool { kind == 0 ? size == 2 : kind == 2 || (kind == 1 && layout == .roster) }
+    private var small: Bool { (kind == 0 || kind == 2) ? size == 0 : kind == 1 && layout.small }
+    private var large: Bool { (kind == 0 || kind == 2) ? size == 2 : kind == 1 && layout == .roster }
 
     @ViewBuilder private func preview(_ now: Date) -> some View {
         if (kind == 0 && library.people.profiles.isEmpty) || (kind == 1 && library.servers.isEmpty) {
@@ -41,7 +41,7 @@ struct Gallery: View {
                      l("Lanyardにユーザーを追加", "Add a Lanyard user")), systemImage: "plus.circle")
                 .multilineTextAlignment(.center).padding().frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.cell)
         } else if kind == 2 {
-            InboxPreview(l: l, book: book)
+            InboxPreview(l: l, book: book, limit: size + 1)
         } else if kind == 3 {
             if let server = library.servers.first {
                 VoiceCard(server: server.voicePreview, l: l, fetched: now, limit: 3)
@@ -110,6 +110,12 @@ struct Gallery: View {
                             }
                         }.pickerStyle(.menu)
                     }
+                } else if kind == 2 {
+                    Picker(l("サイズ", "Size"), selection: $size) {
+                        Text(l("小", "Small")).tag(0)
+                        Text(l("中", "Medium")).tag(1)
+                        Text(l("大", "Large")).tag(2)
+                    }.pickerStyle(.segmented)
                 } else if kind == 1 {
                     Picker(l("表示", "Layout"), selection: $layout) {
                         ForEach(PeekLayout.allCases) { item in Text(item.title(l)).tag(item) }
@@ -160,8 +166,8 @@ struct Gallery: View {
                                 if !large {
                                     Text(l("「ウィジェットを編集」でランダム表示をオフにし、「表示する人」からお気に入りの名前を選びます。",
                                            "In Edit Widget, turn off Shuffle Favorites and choose a name under Favorite member."))
-                                    Text(l("「ウィジェットを編集」で「お気に入りをランダム表示」をオンにすると、約5分ごとに表示する人が替わります。切り替え時刻はiOSが調整します。",
-                                           "Enable Shuffle Favorites in Edit Widget to rotate people at roughly five-minute intervals. iOS controls the timing."))
+                                    Text(l("「お気に入りをランダム表示」はゲーム、音楽、その他の活動の順で約5分ごとに切り替えます。活動中の人がいないときはオンラインの人を優先します。",
+                                           "Shuffle Favorites rotates about every five minutes, starting with games, then music, then other activities. When no one is active, online favorites come first."))
                                 } else {
                                     Text(l("「ウィジェットを編集」で「個別に選ぶ」をオンにすると、お気に入りから最大4人を名前で選べます。オンラインの人から順に表示します。",
                                            "Turn on Choose individually in Edit Widget to pick up to four favorites by name. Online members appear first."))

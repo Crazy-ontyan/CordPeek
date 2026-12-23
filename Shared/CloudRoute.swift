@@ -26,6 +26,20 @@ struct CloudRoute: Codable, Equatable {
         return "https://" + host + (url.port.map { ":\($0)" } ?? "")
     }
 
+    // Keep existing credentials at the original account. A secondary server gets
+    // its own keychain entry, including its own independently revocable member grant.
+    static func scope(_ url: URL) -> String? {
+        let parts = url.pathComponents
+        guard parts.count >= 4, parts[1] == "v1", parts[2] == "servers",
+              Profile.validID(parts[3]) else { return nil }
+        return parts[3]
+    }
+
+    static func storageAccount(_ url: URL) -> String? {
+        guard let account = account(url) else { return nil }
+        return account + (scope(url).map { "/servers/" + $0 } ?? "")
+    }
+
     func request(_ original: URLRequest) -> URLRequest? {
         guard let url = original.url, let account = Self.account(url), original.httpMethod == "GET",
               key.utf8.count == 64, key.allSatisfy({ $0.isASCII && $0.isHexDigit }),
@@ -34,14 +48,18 @@ struct CloudRoute: Codable, Equatable {
             origin.range(of: #"^https://[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\z"#, options: .regularExpression) != nil)
         else { return nil }
         let path = parts.percentEncodedPath + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
-        guard path.range(of: #"^/v1/(config|(users|guilds|inbox)/[1-9][0-9]{14,19}|changes/(users|guilds)\?after=[0-9a-f]{24})\z"#,
-                         options: .regularExpression) != nil,
+        let prefix = Self.scope(url).map { "/v1/servers/" + $0 } ?? "/v1"
+        guard path.hasPrefix(prefix + "/") else { return nil }
+        let operation = String(path.dropFirst(prefix.count))
+        guard (path == "/v1/servers" || operation.range(of: #"^/(config|(users|guilds|inbox)/[1-9][0-9]{14,19}|changes/(users|guilds)\?after=[0-9a-f]{24})\z"#,
+                         options: .regularExpression) != nil),
               let destination = URL(string: origin + path) else { return nil }
         var request = URLRequest(url: destination, cachePolicy: .reloadIgnoringLocalCacheData,
                                  timeoutInterval: original.timeoutInterval)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         if let member, let header = member.header,
-           path == "/v1/config" || path.hasPrefix("/v1/inbox/") || path == "/v1/guilds/" + member.guild_id {
+           operation == "/config" || operation.hasPrefix("/inbox/") || operation == "/guilds/" + member.guild_id {
+            if let scope = Self.scope(url), scope != member.guild_id { return nil }
             request.setValue(header, forHTTPHeaderField: "X-CordPeek-Member")
         }
         return request
@@ -50,7 +68,7 @@ struct CloudRoute: Codable, Equatable {
 
 enum CloudKeychain {
     private static func query(_ url: URL) -> [String: Any]? {
-        guard let group = WidgetStore.container?.id, let account = CloudRoute.account(url) else { return nil }
+        guard let group = WidgetStore.container?.id, let account = CloudRoute.storageAccount(url) else { return nil }
         return [kSecClass as String: kSecClassGenericPassword,
                 kSecAttrAccessGroup as String: group,
                 kSecAttrService as String: "dev.personal.discordpeek.cloud.v1",
@@ -177,7 +195,7 @@ enum BotTransport {
             // Never retry a personal inbox request via a shared, unverified connection.
             if cloud.value(forHTTPHeaderField: "X-CordPeek-Member") != nil {
                 let result = try await fetch(cloud)
-                if result.1.statusCode == 403, cloud.url?.path.hasPrefix("/v1/guilds/") == true {
+                if result.1.statusCode == 403, cloud.url?.deletingLastPathComponent().lastPathComponent == "guilds" {
                     // A revoked identity may still use the original public roster.
                     var shared = cloud
                     shared.setValue(nil, forHTTPHeaderField: "X-CordPeek-Member")

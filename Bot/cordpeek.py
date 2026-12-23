@@ -20,9 +20,13 @@ class Settings:
     initial_favorites: tuple[int, ...] = ()
     inbox: bool = False
     channels: tuple[int, ...] = ()
+    discover: bool = False
+
+    def allows(self, guild):
+        return self.discover or self.guild == guild
 
     @classmethod
-    def parse(cls, guild, users="", *, inbox=False, channels=""):
+    def parse(cls, guild, users="", *, inbox=False, channels="", discover=False):
         ids = list(dict.fromkeys(users.replace(",", " ").split()))
         if not re.fullmatch(r"[1-9][0-9]{14,19}", guild):
             raise ValueError("Set GUILD_ID to the numeric Discord server ID.")
@@ -31,7 +35,7 @@ class Settings:
         listed = channels.replace(",", " ").split()
         if channels.strip() and (not listed or not all(re.fullmatch(r"[1-9][0-9]{14,19}", i) for i in listed)):
             raise ValueError("Check INBOX_CHANNEL_IDS")
-        return cls(int(guild), tuple(initial[:4]), inbox, tuple(map(int, listed)))
+        return cls(int(guild), tuple(initial[:4]), inbox, tuple(map(int, listed)), discover)
 
 
 def avatar_fields(member):
@@ -147,6 +151,23 @@ def locked_room(channel, everyone):
                for o in getattr(channel, "overwrites", {}).values())
 
 
+def activity_hints(member):
+    # Only share app names, types and expiry. Never put song details or custom text in the roster.
+    if member.bot or member.status == discord.Status.offline:
+        return []
+    hints = []
+    for activity in member.activities:
+        kind = activity.type.value
+        if kind not in (0, 1, 2, 3, 5) or not activity.name:
+            continue
+        item = {"type": kind, "name": activity.name}
+        end = (activity.to_dict().get("timestamps") or {}).get("end")
+        if isinstance(end, int) and end > 0:
+            item["end"] = end
+        hints.append(item)
+    return hints
+
+
 def server(guild, viewer=None):
     # Voice presence needs visibility, not the ability to join or read chat history.
     channels = {}
@@ -174,7 +195,7 @@ def server(guild, viewer=None):
                         "username": member.display_name, "status": str(member.status),
                         **avatar_fields(member),
                         "channel_id": str(room) if room in channels else None,
-                        "game": {"name": game} if game else None})
+                        "game": {"name": game} if game else None, "hints": activity_hints(member)})
     members.sort(key=lambda m: (m["bot"], m["status"] == "offline", m["username"].casefold()))
     return {"name": guild.name, "presence_count": online, "partial": not guild.chunked,
             "member_favorites": True,
@@ -204,6 +225,20 @@ class Changes:
         return self.revision
 
 
+def guild_topics(client, gid):
+    if gid == client.settings.guild:
+        return client.changes
+    if gid not in client.extra_changes:
+        client.extra_changes[gid] = {"users": Changes(), "guilds": Changes()}
+    return client.extra_changes[gid]
+
+
+def command_for(client, gid):
+    if gid == client.settings.guild:
+        return getattr(client, "command_id", None)
+    return client.extra_commands.get(gid)
+
+
 class Gateway(discord.Client):
     connected = False
     links = None
@@ -211,17 +246,18 @@ class Gateway(discord.Client):
 
     async def on_interaction(self, interaction):
         data = interaction.data or {}
-        if (not self.links or not self.command_id or interaction.guild_id != self.settings.guild
+        gid = interaction.guild_id
+        if (not self.links or not gid or not self.settings.allows(gid) or not command_for(self, gid)
                 or interaction.type != discord.InteractionType.application_command
-                or data.get("name") != "cordpeek" or str(data.get("id")) != str(self.command_id)
+                or data.get("name") != "cordpeek" or str(data.get("id")) != str(command_for(self, gid))
                 or interaction.user.bot):
             return
         user = interaction.user.id
         if any(o.get("name") == "unlink" and o.get("value") is True for o in data.get("options", [])):
-            self.links.revoke(self.settings.guild, user)
+            self.links.revoke(gid, user)
             text = "CordPeekの個人連携を解除しました。 / Personal link revoked."
         else:
-            code = self.links.issue(user)
+            code = self.links.issue(gid, user)
             text = ("CordPeek → 受信箱 → サーバー → 本人確認に貼り付けてください。10分間・1回限り有効。"
                     "他人に渡さないでください。\n"
                     "Paste in CordPeek → Inbox → Server → Verify account. One use, 10 minutes. "
@@ -229,64 +265,89 @@ class Gateway(discord.Client):
         await interaction.response.send_message(text, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
     def changed(self, member):
-        if member and member.guild.id == self.settings.guild:
-            self.changes["guilds"].notify()
+        if member and self.settings.allows(member.guild.id):
+            guild_topics(self, member.guild.id)["guilds"].notify()
             if not member.bot:
-                self.changes["users"].notify()
+                guild_topics(self, member.guild.id)["users"].notify()
 
     async def on_presence_update(self, before, after):
         self.changed(after)
 
     async def on_guild_update(self, before, after):
-        if after.id == self.settings.guild:
-            self.changes["guilds"].notify()
+        if self.settings.allows(after.id):
+            guild_topics(self, after.id)["guilds"].notify()
 
     async def on_member_update(self, before, after):
         self.changed(after)
 
     async def on_user_update(self, before, after):
-        guild = self.get_guild(self.settings.guild)
-        if guild:
-            self.changed(guild.get_member(after.id))
+        for guild in self.guilds:
+            if self.settings.allows(guild.id):
+                self.changed(guild.get_member(after.id))
 
     async def on_guild_channel_update(self, before, after):
-        if after.guild.id == self.settings.guild:
-            self.changes["guilds"].notify()
+        if self.settings.allows(after.guild.id):
+            guild_topics(self, after.guild.id)["guilds"].notify()
 
     async def on_guild_role_update(self, before, after):
-        if after.guild.id == self.settings.guild:
-            self.changes["guilds"].notify()
+        if self.settings.allows(after.guild.id):
+            guild_topics(self, after.guild.id)["guilds"].notify()
 
     async def on_member_join(self, member):
         self.changed(member)
 
     async def on_member_remove(self, member):
-        if member.guild.id == self.settings.guild:
+        if self.settings.allows(member.guild.id):
             self.banners.cache.pop(member.id, None)
             if self.links:
-                self.links.revoke(self.settings.guild, member.id)
+                self.links.revoke(member.guild.id, member.id)
         self.changed(member)
 
     async def on_voice_state_update(self, member, before, after):
-        if member and member.guild.id == self.settings.guild:
-            self.changes["guilds"].notify()
+        if member and self.settings.allows(member.guild.id):
+            guild_topics(self, member.guild.id)["guilds"].notify()
 
     def wake_all(self):
-        for topic in self.changes.values():
+        for topics in (self.changes, *self.extra_changes.values()):
+            for topic in topics.values():
+                topic.notify()
+
+    async def register_command(self, gid):
+        if not self.links or not self.settings.allows(gid) or command_for(self, gid):
+            return
+        try:
+            result = await self.http.upsert_guild_command(self.application_id, gid, LINK_COMMAND)
+            if gid == self.settings.guild:
+                self.command_id = result["id"]
+            else:
+                self.extra_commands[gid] = result["id"]
+        except discord.HTTPException as exc:
+            logging.warning("Inbox command unavailable (%s)", exc.status)
+
+    async def on_guild_join(self, guild):
+        await self.register_command(guild.id)
+
+    async def on_guild_available(self, guild):
+        if self.connected:
+            await self.register_command(guild.id)
+
+    async def on_guild_remove(self, guild):
+        if not self.settings.allows(guild.id):
+            return
+        for topic in guild_topics(self, guild.id).values():
             topic.notify()
+        self.extra_changes.pop(guild.id, None)
+        self.extra_commands.pop(guild.id, None)
+        if guild.id == self.settings.guild:
+            self.command_id = None
+        if self.links:
+            self.links.forget(guild.id)
 
     async def on_ready(self):
         self.connected = True
         self.wake_all()
-        logging.info("Discord ready")
-        if self.links and not self.command_id:
-            try:
-                # Register one guild command without replacing any other app commands.
-                result = await self.http.upsert_guild_command(self.application_id, self.settings.guild, LINK_COMMAND)
-                self.command_id = result["id"]
-                logging.info("Inbox command registered")
-            except discord.HTTPException as exc:
-                logging.warning("Inbox command unavailable (%s)", exc.status)
+        for guild in self.guilds:
+            await self.register_command(guild.id)
 
     async def on_resumed(self):
         self.connected = True
@@ -327,25 +388,33 @@ class InboxLinks:
         self.directory = directory
         self.codes = {}
 
-    def issue(self, member):
+    def issue(self, guild, member):
         now = time.monotonic()
         self.codes = {code: pair for code, pair in self.codes.items()
-                      if pair[1] > now and pair[0] != member}
+                      if pair[2] > now and pair[:2] != (guild, member)}
         code = secrets.token_hex(16)
-        self.codes[code] = (member, now + 600)
+        self.codes[code] = (guild, member, now + 600)
         return code
 
     def file(self, guild, member):
         return self.directory / f"inbox-{int(guild)}-{int(member)}.sha256"
 
     def revoke(self, guild, member):
-        self.codes = {k: v for k, v in self.codes.items() if v[0] != member}
+        self.codes = {k: v for k, v in self.codes.items() if v[:2] != (guild, member)}
         self.file(guild, member).unlink(missing_ok=True)
+
+    def forget(self, guild):
+        self.codes = {k: v for k, v in self.codes.items() if v[0] != guild}
+        for grant in self.directory.glob(f"inbox-{int(guild)}-*.sha256"):
+            grant.unlink(missing_ok=True)
 
     def exchange(self, guild, code):
         if not re.fullmatch(r"[0-9a-f]{32}", code):
             return None
-        member_id, expiry = self.codes.pop(code, (None, 0))
+        issued, member_id, expiry = self.codes.get(code, (None, None, 0))
+        if issued != guild.id:
+            return None
+        del self.codes[code]
         if expiry <= time.monotonic():
             return None
         member = guild.get_member(member_id)
@@ -469,11 +538,13 @@ def api(client, settings, login, pairing=None, *, cloud=False):
         client.settings = settings
         client.banners = ProfileBanners(client)
         client.changes = {"users": Changes(), "guilds": Changes()}
+        client.extra_changes = {}
+        client.extra_commands = {}
 
     def reply(data, status=200, topic=None):
         headers = {"Cache-Control": "no-store"}
         if topic:
-            headers["X-CordPeek-Revision"] = client.changes[topic].revision
+            headers["X-CordPeek-Revision"] = topic.revision
         return web.json_response(data, status=status, headers=headers)
 
     async def get(request):
@@ -491,13 +562,26 @@ def api(client, settings, login, pairing=None, *, cloud=False):
             if cloud or not pairing or request.headers.get("X-CordPeek-Pair") != "1":
                 return reply({"error": "not_found"}, 404)
             return reply({"origin": pairing.origin, "key": pairing.key})
-        guild = client.get_guild(settings.guild)
+        if request.path == "/v1/servers":
+            if not client.connected:
+                return reply({"error": "unavailable"}, 503)
+            joined = client.guilds if settings.discover else [client.get_guild(settings.guild)]
+            return reply({"servers": [
+                {"id": str(g.id), "name": g.name, "primary": g.id == settings.guild}
+                for g in joined if g and not g.unavailable and g.me
+            ]})
+        raw = request.match_info.get("guild", str(settings.guild))
+        if not re.fullmatch(r"[1-9][0-9]{14,19}", raw) or not settings.allows(int(raw)):
+            return reply({"error": "not_found"}, 404)
+        gid = int(raw)
+        guild = client.get_guild(gid)
         if not client.connected or not guild or guild.unavailable or not guild.me:
             return reply({"error": "gateway_or_guild_unavailable"}, 503)
         if request.path == "/health":
             return reply({"ready": True})
+        topics = guild_topics(client, gid)
         links = getattr(client, "links", None) if cloud and settings.inbox else None
-        if request.path == "/v1/member":
+        if request.path.endswith("/member"):
             grant = links.exchange(guild, request.headers.get("X-CordPeek-Code", "")) if links else None
             return reply(grant) if grant else reply({"error": "invalid_code"}, 403)
         token = request.headers.get("X-CordPeek-Member", "")
@@ -506,15 +590,15 @@ def api(client, settings, login, pairing=None, *, cloud=False):
             return reply({"error": "link_expired"}, 403)
 
         def still_valid():
-            return (client.connected and client.get_guild(settings.guild) is guild and not guild.unavailable
+            return (client.connected and client.get_guild(gid) is guild and not guild.unavailable
                     and guild.me and (not token or links.resolve(guild, token) is viewer))
 
-        if request.path == "/v1/config":
-            valid = [str(i) for i in settings.initial_favorites
+        if request.path.endswith("/config"):
+            valid = [str(i) for i in (settings.initial_favorites if gid == settings.guild else ())
                      if (m := guild.get_member(i)) and not m.bot]
-            config = {"guild_id": str(settings.guild), "user_ids": valid, "name": guild.name}
+            config = {"guild_id": str(gid), "user_ids": valid, "name": guild.name}
             if settings.inbox:
-                config["inbox_link"] = bool(links and getattr(client, "command_id", None))
+                config["inbox_link"] = bool(links and command_for(client, gid))
                 if viewer:
                     config["inbox_member"] = str(viewer.id)
                 try:
@@ -550,12 +634,12 @@ def api(client, settings, login, pairing=None, *, cloud=False):
             return reply(payload)
         if "topic" in request.match_info:
             topic = request.match_info["topic"]
-            revision = await client.changes[topic].wait(request.query.get("after"))
+            revision = await topics[topic].wait(request.query.get("after"))
             return reply({"revision": revision})
         key = request.match_info["id"]
         if request.match_info["kind"] == "guilds":
-            if key == str(settings.guild):
-                return reply(server(guild, viewer), topic="guilds")
+            if key == str(gid):
+                return reply(server(guild, viewer), topic=topics["guilds"])
         elif re.fullmatch(r"[1-9][0-9]{14,19}", key):
             member = guild.get_member(int(key))
             if member and not member.bot:
@@ -563,24 +647,27 @@ def api(client, settings, login, pairing=None, *, cloud=False):
                 if not member.guild_banner:
                     banner = await client.banners.get(member.id)
                     # Recheck access and snapshot presence after the REST call.
-                    if not client.connected or client.get_guild(settings.guild) is not guild or guild.unavailable or not guild.me:
+                    if not client.connected or client.get_guild(gid) is not guild or guild.unavailable or not guild.me:
                         return reply({"error": "gateway_or_guild_unavailable"}, 503)
                     member = guild.get_member(int(key))
                     if not member or member.bot:
                         return reply({"error": "not_found"}, 404)
-                return reply({"success": True, "data": presence(member, banner)}, topic="users")
+                return reply({"success": True, "data": presence(member, banner)}, topic=topics["users"])
         return reply({"error": "not_found"}, 404)
 
     if not cloud:
         app.router.add_post("/v1/pair", get)
     else:
         app.router.add_post("/v1/enroll", get)
-        app.router.add_post("/v1/member", get)
-    app.router.add_get("/v1/inbox/{channel}", get)
     app.router.add_get("/health", get)
-    app.router.add_get("/v1/config", get)
-    app.router.add_get("/v1/changes/{topic:users|guilds}", get)
-    app.router.add_get("/v1/{kind:users|guilds}/{id}", get)
+    app.router.add_get("/v1/servers", get)
+    for base in ("/v1", "/v1/servers/{guild}"):
+        if cloud:
+            app.router.add_post(base + "/member", get)
+        app.router.add_get(base + "/inbox/{channel}", get)
+        app.router.add_get(base + "/config", get)
+        app.router.add_get(base + "/changes/{topic:users|guilds}", get)
+        app.router.add_get(base + "/{kind:users|guilds}/{id}", get)
     return app
 
 
@@ -590,7 +677,8 @@ async def main():
         raise SystemExit("Missing DISCORD_TOKEN")
     settings = Settings.parse(os.getenv("GUILD_ID", ""), os.getenv("USER_IDS", ""),
                               inbox=os.getenv("INBOX_ENABLED") == "1",
-                              channels=os.getenv("INBOX_CHANNEL_IDS", ""))
+                              channels=os.getenv("INBOX_CHANNEL_IDS", ""),
+                              discover=os.getenv("DISCOVER_GUILDS") == "1")
     login = os.environ.get("TAILSCALE_LOGIN", "").strip()
     pairing = Pairing.load()
     if not pairing and not login:

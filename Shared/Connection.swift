@@ -1,5 +1,29 @@
 import Foundation
 
+struct JoinedServer: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let primary: Bool
+
+    func base(_ root: URL) -> URL {
+        primary ? root : root.appendingPathComponent("servers").appendingPathComponent(id)
+    }
+
+    static func list(_ root: URL, route: CloudRoute?) async throws -> [JoinedServer] {
+        struct Directory: Decodable { let servers: [JoinedServer] }
+        let request = URLRequest(url: root.appendingPathComponent("servers"), timeoutInterval: 10)
+        let (data, response) = try await BotTransport.direct(route?.request(request) ?? request)
+        // A pre-multi-server bot exposes only the original config endpoint.
+        if response.statusCode == 404 { return [] }
+        guard response.statusCode != 401 && response.statusCode != 403 else { throw BotTransport.Failure.unauthorized }
+        guard response.statusCode == 200, data.count < 1024 * 1024,
+              let entries = try? JSONDecoder().decode(Directory.self, from: data).servers,
+              entries.allSatisfy({ Profile.validID($0.id) }), Set(entries.map(\.id)).count == entries.count,
+              entries.filter(\.primary).count <= 1 else { throw BotConfig.Failure.incompatible }
+        return entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
 struct BotConfig: Decodable {
     let guild_id: String
     let user_ids: [String]
@@ -18,7 +42,7 @@ struct BotConfig: Decodable {
               let guilds = Profile.endpoint(serverSource), guilds.lastPathComponent == "guilds",
               let users = Profile.endpoint(source) else { return false }
         let base = guilds.deletingLastPathComponent()
-        return base.lastPathComponent == "v1" && users == base.appendingPathComponent("users")
+        return (base.lastPathComponent == "v1" || CloudRoute.scope(base) != nil) && users == base.appendingPathComponent("users")
     }
 
     func reconnecting(_ base: URL, serverSource: String, source: String, first: String) -> Bool {
@@ -86,7 +110,7 @@ enum LiveRefresh {
         guard revision.utf8.count == 24, revision.allSatisfy({ $0.isASCII && $0.isHexDigit }),
               !source.isEmpty, let endpoint = Profile.endpoint(source),
               ["users", "guilds"].contains(endpoint.lastPathComponent),
-              endpoint.deletingLastPathComponent().lastPathComponent == "v1" else { return nil }
+              endpoint.deletingLastPathComponent().lastPathComponent == "v1" || CloudRoute.scope(endpoint) != nil else { return nil }
         return endpoint.deletingLastPathComponent().appendingPathComponent("changes")
             .appendingPathComponent(endpoint.lastPathComponent)
             .appending(queryItems: [URLQueryItem(name: "after", value: revision)])

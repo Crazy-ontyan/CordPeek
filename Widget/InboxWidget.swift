@@ -17,17 +17,21 @@ struct InboxEntry: TimelineEntry {
     let language: DisplayLanguage
     var look = WidgetLook()
     var previews = true
+    var limit = 3
 }
 struct InboxProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> InboxEntry {
-        InboxEntry(feed: InboxFeed(), language: .system)
+        InboxEntry(feed: InboxFeed(), language: .system, limit: count(context.family))
+    }
+    private func count(_ family: WidgetFamily) -> Int {
+        family == .systemSmall ? 1 : family == .systemMedium ? 2 : 3
     }
     func snapshot(for configuration: InboxOptions, in context: Context) async -> InboxEntry {
         let settings = WidgetStore.read()
         let records = settings?.book?.servers.filter { configuration.server == nil || configuration.server?.id == $0.id } ?? []
         let feed = await InboxFeed.load(records)
         return InboxEntry(feed: feed, language: settings?.displayLanguage(configuration.language) ?? configuration.language,
-                          look: WidgetLook(theme: configuration.theme, updated: configuration.age), previews: configuration.previews)
+                          look: WidgetLook(theme: configuration.theme, updated: configuration.age), previews: configuration.previews, limit: count(context.family))
     }
     func timeline(for configuration: InboxOptions, in context: Context) async -> Timeline<InboxEntry> {
         let entry = await snapshot(for: configuration, in: context)
@@ -38,13 +42,13 @@ struct InboxProvider: AppIntentTimelineProvider {
 struct InboxWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: LiveWidgetKind.inbox.rawValue, intent: InboxOptions.self, provider: InboxProvider()) { entry in
-            InboxCard(feed: entry.feed, fetched: entry.date, l: entry.language, showText: entry.previews,
+            InboxCard(feed: entry.feed, fetched: entry.date, l: entry.language, showText: entry.previews, limit: entry.limit,
                       reload: refreshButton(l: entry.language))
                 .environment(\.widgetLook, entry.look)
                 .containerBackground(for: .widget) { entry.look.theme.header }
         }.configurationDisplayName("Inbox")
             .description("Posts from selected channels")
-            .supportedFamilies([.systemLarge])
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
             .contentMarginsDisabled()
     }
 }

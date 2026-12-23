@@ -79,3 +79,25 @@ test("Link only paired devices and limit member headers to inbox routes", async 
     assert.equal(await send(path, "GET", auth, code, member), 200)
   }
 })
+
+test("Keep server-scoped requests isolated and reject unknown operations", async () => {
+  const root = "/v1/servers/123456789012345678"
+  const token = "123456789012345678." + key
+  for (const path of ["/v1/servers", root + "/config", root + "/guilds/123456789012345678",
+    root + "/users/123456789012345678", root + "/inbox/123456789012345678",
+    root + "/changes/users?after=" + revision, root + "/member"]) {
+    const link = path.endsWith("/member")
+    const req = new Request("https://example.org" + path, { method: link ? "POST" : "GET",
+      headers: { Authorization: "Bearer " + key, "X-CordPeek-Member": token, "X-CordPeek-Code": key.slice(0,32) } })
+    const BOT = { fetch(sent) {
+      assert.equal(sent.url, "http://127.0.0.1:8788" + path)
+      assert.equal(sent.headers.has("X-CordPeek-Member"), /\/(config|guilds|inbox)(\/|$)/.test(path))
+      assert.equal(sent.headers.has("X-CordPeek-Code"), link)
+      return Response.json({})
+    } }
+    assert.equal((await worker.fetch(req, { ...env, BOT })).status, 200)
+  }
+  for (const path of [root + "/pair", root + "/servers", root + "/config?x=1", "/v1/servers/0/config"]) {
+    assert.equal((await worker.fetch(request(path), env)).status, 404)
+  }
+})

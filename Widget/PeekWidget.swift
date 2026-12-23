@@ -33,6 +33,54 @@ struct Options: WidgetConfigurationIntent {
     var look: WidgetLook {
         WidgetLook(theme: theme, banners: banners, updated: age, activity: activities, plates: plates)
     }
+
+    static var parameterSummary: some ParameterSummary {
+        When(\.$syncWithApp, .equalTo, true) {
+            Switch(.widgetFamily) {
+                Case(.systemSmall) {
+                    Summary {
+                        \.$server
+                        \.$pair
+                        \.$otherServer
+                        \.$syncWithApp
+                        \.$theme
+                        \.$age
+                        \.$banners
+                        \.$plates
+                        \.$language
+                    }
+                }
+                DefaultCase {
+                    Summary {
+                        \.$server
+                        \.$syncWithApp
+                        \.$theme
+                        \.$activities
+                        \.$age
+                        \.$banners
+                        \.$plates
+                        \.$language
+                    }
+                }
+            }
+        } otherwise: {
+            Summary {
+                \.$syncWithApp
+                \.$target
+                \.$label
+                \.$shortcut
+                \.$filter
+                \.$pair
+                \.$another
+                \.$theme
+                \.$activities
+                \.$age
+                \.$banners
+                \.$plates
+                \.$language
+            }
+        }
+    }
 }
 
 struct Entry: TimelineEntry {
@@ -281,12 +329,12 @@ struct ActivityProvider: AppIntentTimelineProvider {
     }
 
     private func shuffled(_ settings: WidgetSettings, language: DisplayLanguage, look: WidgetLook) async -> Timeline<ActivityEntry> {
-        let online = await settings.onlineIDs()
-        let key = "CordPeek.favoriteRotation.v1." + (settings.book?.activity ?? "") + settings.first
+        let priorities = await settings.favoritePriorities()
+        let key = "CordPeek.favoriteRotation.v2." + settings.source + "|" + settings.first
         let defaults = UserDefaults.standard
         let previous = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(FavoriteRotation.self, from: $0) }
         let now = Date()
-        let cycle = FavoriteRotation.cycle(favorites: settings.favorites, online: online,
+        let cycle = FavoriteRotation.cycle(favorites: settings.favorites, priorities: priorities,
                                            at: now, previous: previous)
         if let encoded = try? JSONEncoder().encode(cycle) { defaults.set(encoded, forKey: key) }
         let order = cycle.upcoming(at: now, count: FavoriteRotation.slots + 1)

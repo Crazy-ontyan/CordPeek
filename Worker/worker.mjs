@@ -9,22 +9,29 @@ const privateHeaders = {
 
 const error = (status) => new Response('{"error":"unavailable"}', { status, headers: privateHeaders })
 
+// Validate the operation separately while forwarding the full server-scoped path.
+function operation(url) {
+  return url.pathname.replace(/^\/v1\/servers\/[1-9][0-9]{14,19}\//, "/v1/")
+}
+
 export function permitted(url) {
+  const path = operation(url)
   if (url.protocol !== "https:" || url.port || url.username || url.password) return false
-  if (/^\/v1\/changes\/(users|guilds)$/.test(url.pathname)) {
+  if (/^\/v1\/changes\/(users|guilds)$/.test(path)) {
     return /^\?after=[a-f0-9]{24}$/.test(url.search)
   }
-  return !url.search && (url.pathname === "/health" || url.pathname === "/v1/config" ||
-    /^\/v1\/(guilds|users|inbox)\/[1-9][0-9]{14,19}$/.test(url.pathname))
+  return !url.search && (url.pathname === "/health" || url.pathname === "/v1/servers" || path === "/v1/config" ||
+    /^\/v1\/(guilds|users|inbox)\/[1-9][0-9]{14,19}$/.test(path))
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
+    const path = operation(url)
     const enroll = request.method === "POST" && url.protocol === "https:" && !url.port &&
       !url.username && !url.password && url.pathname === "/v1/enroll" && !url.search
     const link = request.method === "POST" && url.protocol === "https:" && !url.port &&
-      !url.username && !url.password && url.pathname === "/v1/member" && !url.search
+      !url.username && !url.password && path === "/v1/member" && !url.search
     if (!enroll && !link && (request.method !== "GET" || !permitted(url))) return error(404)
     const auth = request.headers.get("Authorization") || ""
     if (!/^[a-f0-9]{64}$/.test(env.PAIR_SHA256 || "")) return error(401)
@@ -42,7 +49,7 @@ export default {
       const code = request.headers.get("X-CordPeek-Code") || ""
       if (!/^[0-9a-f]{32}$/.test(code)) return error(403)
       headersToSend["X-CordPeek-Code"] = code
-    } else if (url.pathname === "/v1/config" || url.pathname.startsWith("/v1/inbox/") || url.pathname.startsWith("/v1/guilds/")) {
+    } else if (path === "/v1/config" || path.startsWith("/v1/inbox/") || path.startsWith("/v1/guilds/")) {
       const member = request.headers.get("X-CordPeek-Member")
       if (member !== null) {
         if (!/^[1-9][0-9]{14,19}\.[0-9a-f]{64}$/.test(member)) return error(403)

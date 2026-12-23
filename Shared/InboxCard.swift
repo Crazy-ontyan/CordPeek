@@ -45,28 +45,92 @@ struct InboxCard: View {
     let fetched: Date
     let l: DisplayLanguage
     var showText = true
+    var limit = 3
     var reload: AnyView? = nil
     @Environment(\.widgetLook) private var look
+    private func readButton(_ post: InboxPost) -> some View {
+        Button(intent: MarkPostsRead([post])) {
+            Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold))
+                .frame(width: 32, height: 32).background(.white.opacity(0.08), in: Circle())
+        }.accessibilityLabel(l("既読にする", "Mark as read"))
+    }
+
+    @ViewBuilder private func compactPost(_ post: InboxPost) -> some View {
+        if limit == 1 {
+            Button(intent: OpenInboxPost(post)) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: "# " + post.channel).font(.cord(size: 13, weight: .bold)).lineLimit(1)
+                    Text(verbatim: post.author).foregroundStyle(.mint).font(.cord(size: 12, weight: .semibold)).lineLimit(1)
+                    if showText {
+                        Text(verbatim: post.body(l)).lineLimit(2).font(.cord(size: 12))
+                    }
+                    Spacer(minLength: 0)
+                    HStack(spacing: 3) {
+                        Text(verbatim: post.server).lineLimit(1)
+                        Spacer(minLength: 0)
+                        UpdateAge(fetched: fetched, l: l)
+                    }.font(.cord(size: 11)).opacity(0.8)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .contentShape(Rectangle())
+            }.padding(.horizontal, 12).padding(.vertical, 7)
+        } else {
+            HStack(spacing: 5) {
+                Button(intent: OpenInboxPost(post)) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 5) {
+                            Text(verbatim: "# " + post.channel).font(.cord(size: 13, weight: .bold))
+                            Text(verbatim: post.server).opacity(0.7)
+                            Spacer(minLength: 0)
+                            Text(post.date, style: .time).opacity(0.7).layoutPriority(1)
+                        }.font(.cord(size: 11))
+                        HStack(spacing: 6) {
+                            Text(verbatim: post.author).foregroundStyle(.mint).font(.cord(size: 12, weight: .semibold))
+                                .frame(maxWidth: showText ? 94 : nil, alignment: .leading)
+                            if showText { Text(verbatim: post.body(l)).font(.cord(size: 12)) }
+                        }
+                    }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                readButton(post)
+            }.padding(.horizontal, 12).frame(maxHeight: 60)
+        }
+    }
+
     var body: some View {
         let posts = feed.unread(ReadPosts.ids())
         VStack(spacing: 0) {
             HStack(spacing: 7) {
-                Label(l("受信箱", "Inbox"), systemImage: "tray.fill").font(.cord(size: 15, weight: .bold))
+                if limit == 1 {
+                    Image(systemName: "tray.fill").accessibilityLabel(l("受信箱", "Inbox"))
+                } else {
+                    Label(l("受信箱", "Inbox"), systemImage: "tray.fill").font(.cord(size: 15, weight: .bold))
+                }
+                if feed.failed > 0 && limit < 3 && !posts.isEmpty {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(.yellow)
+                        .accessibilityLabel(feed.emptyText(l))
+                }
                 if !posts.isEmpty { Text("\(posts.count)").font(.caption.bold()).foregroundStyle(.mint) }
                 Spacer(minLength: 0)
-                UpdateAge(fetched: fetched, l: l)
-                if !posts.isEmpty {
+                if limit > 1 { UpdateAge(fetched: fetched, l: l) }
+                if limit == 1, let first = posts.first {
+                    readButton(first)
+                } else if !posts.isEmpty {
                     Button(intent: MarkPostsRead(posts)) {
                         Image(systemName: "checkmark.circle").frame(width: 30, height: 30)
                     }.accessibilityLabel(l("すべて既読", "Mark all read"))
                 }
                 if let reload { reload }
-            }.lineLimit(1).padding(.horizontal, 12).frame(height: 47).background(look.theme.header)
+            }.lineLimit(1).padding(.horizontal, limit == 1 ? 9 : 12).frame(height: limit == 3 ? 47 : 39).background(look.theme.header)
             if posts.isEmpty {
                 Text(feed.emptyText(l)).cordFont(.subheadline).multilineTextAlignment(.center)
                     .padding().frame(maxHeight: .infinity)
             }
-            ForEach(posts.prefix(3)) { post in
+            if limit < 3 {
+                ForEach(posts.prefix(limit)) { post in
+                    compactPost(post)
+                    if limit == 2 { Divider().overlay(.white.opacity(0.1)) }
+                }
+            }
+            ForEach(posts.prefix(limit == 3 ? 3 : 0)) { post in
                 HStack(spacing: 5) {
                     Button(intent: OpenInboxPost(post)) {
                         VStack(alignment: .leading, spacing: 3) {
@@ -83,15 +147,12 @@ struct InboxCard: View {
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Button(intent: MarkPostsRead([post])) {
-                        Image(systemName: "checkmark").frame(width: 32, height: 32)
-                            .background(.white.opacity(0.08), in: Circle())
-                    }.accessibilityLabel(l("既読にする", "Mark as read"))
+                    readButton(post)
                 }.padding(.horizontal, 13).frame(maxHeight: 93)
                 Divider().overlay(.white.opacity(0.1))
             }
-            if posts.count < 3 { Spacer(minLength: 0) }
-            if feed.failed > 0 && !posts.isEmpty {
+            if posts.count < limit { Spacer(minLength: 0) }
+            if feed.failed > 0 && limit == 3 && !posts.isEmpty {
                 Text(feed.emptyText(l)).font(.caption2).foregroundStyle(.yellow)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)

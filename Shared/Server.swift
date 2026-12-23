@@ -77,6 +77,7 @@ struct Guild: Decodable {
         var id: String? = nil
         var bot: Bool? = nil
         var nameplate: String? = nil
+        var hints: [ActivityHint]? = nil
         var avatar_decoration_data: AvatarDecoration? = nil
 
         var avatarSource: AvatarSource {

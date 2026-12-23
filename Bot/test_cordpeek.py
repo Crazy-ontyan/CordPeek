@@ -176,6 +176,8 @@ class TestBot(AioHTTPTestCase):
         self.assertEqual(data["members"][-2]["status"], "offline")
         self.assertNotIn("Shared status", str(data))
         self.assertNotIn("Artist", str(data))
+        self.assertEqual([item["type"] for item in data["members"][0]["hints"]], [0, 2])
+        self.assertEqual(data["members"][-1]["hints"], [])
         self.assertEqual(data["members"][0]["channel_id"], "1")
         self.assertNotIn("Hidden", str(data))
         self.member.voice.channel = room(2, False)
@@ -426,7 +428,7 @@ class TestBot(AioHTTPTestCase):
         self.member.voice = Obj(channel=room)
         with tempfile.TemporaryDirectory() as state:
             links = self.gateway.links = InboxLinks(Path(state))
-            grant = links.exchange(guild, links.issue(USER))
+            grant = links.exchange(guild, links.issue(GUILD, USER))
             auth = {"Authorization": "Bearer " + self.pair.key}
             linked = dict(auth, **{"X-CordPeek-Member": str(USER) + "." + grant["key"]})
             app = api(self.gateway, Settings(GUILD, inbox=True), None, self.pair, cloud=True)
@@ -452,19 +454,75 @@ class TestBot(AioHTTPTestCase):
                 links.revoke(GUILD, USER)
                 self.assertEqual((await remote.get(f"/v1/guilds/{GUILD}", headers=linked)).status, 403)
 
+    async def test_joined_servers(self):
+        gateway = self.gateway
+        first = gateway.get_guild(GUILD)
+        first.id = GUILD
+        second = copy(first)
+        second.id, second.name = OTHER, "Second"
+        second.members = [self.member]
+        second.get_member = lambda uid: self.member if uid == USER else None
+        gateway.guilds = [first, second]
+        gateway.get_guild = {GUILD: first, OTHER: second}.get
+        root = f"/v1/servers/{OTHER}"
+        self.assertEqual((await self.get(root + "/config")).status, 404)
+        self.assertEqual(len((await (await self.get("/v1/servers")).json())["servers"]), 1)
+        settings = Settings(GUILD, (USER,), discover=True)
+        api(gateway, settings, None, self.pair)
+        auth = {"Authorization": "Bearer " + self.pair.key}
+        async with TestClient(TestServer(api(gateway, settings, None, self.pair, cloud=True))) as client:
+            self.assertEqual((await client.get("/v1/servers")).status, 401)
+            async def get(path):
+                return await client.get(path, headers=auth)
+            listing = await (await get("/v1/servers")).json()
+            self.assertEqual([(s["id"], s["primary"]) for s in listing["servers"]],
+                             [(str(GUILD), True), (str(OTHER), False)])
+            config = await (await get(root + "/config")).json()
+            self.assertEqual((config["guild_id"], config["user_ids"]), (str(OTHER), []))
+            self.assertEqual((await get(root + f"/guilds/{GUILD}")).status, 404)
+            self.assertEqual((await get(root + f"/users/{OTHER}")).status, 404)
+            response = await get(root + f"/guilds/{OTHER}")
+            self.assertEqual((await response.json())["name"], "Second")
+            previous = gateway.changes["guilds"].revision
+            Gateway.changed(gateway, Obj(guild=second, bot=False))
+            self.assertEqual(previous, gateway.changes["guilds"].revision)
+            self.assertNotEqual(response.headers["X-CordPeek-Revision"], gateway.extra_changes[OTHER]["guilds"].revision)
+            gateway.guilds.remove(second)
+            gateway.get_guild = {GUILD: first}.get
+            self.assertEqual((await get(root + "/config")).status, 503)
+            self.assertEqual((await get("/v1/config")).status, 200)
+
+    async def test_personal_grants_are_per_server(self):
+        guild = self.gateway.get_guild(GUILD)
+        guild.id = GUILD
+        second = copy(guild)
+        second.id = OTHER
+        with tempfile.TemporaryDirectory() as state:
+            links = InboxLinks(Path(state))
+            code = links.issue(GUILD, USER)
+            other = links.issue(OTHER, USER)
+            self.assertIsNone(links.exchange(second, code))
+            token = str(USER) + "." + links.exchange(guild, code)["key"]
+            token2 = str(USER) + "." + links.exchange(second, other)["key"]
+            self.assertIsNone(links.resolve(second, token))
+            self.assertIsNone(links.resolve(guild, token2))
+            links.forget(OTHER)
+            self.assertIsNone(links.resolve(second, token2))
+            self.assertIs(links.resolve(guild, token), self.member)
+
     async def test_link_expiry_and_rotation(self):
         guild = self.gateway.get_guild(GUILD)
         guild.id = GUILD
         with tempfile.TemporaryDirectory() as state:
             links = InboxLinks(Path(state))
             with patch("cordpeek.time.monotonic", return_value=10):
-                old = links.issue(USER)
+                old = links.issue(GUILD, USER)
             with patch("cordpeek.time.monotonic", return_value=611):
                 self.assertIsNone(links.exchange(guild, old))
-            grant = links.exchange(guild, links.issue(USER))
+            grant = links.exchange(guild, links.issue(GUILD, USER))
             token = str(USER) + "." + grant["key"]
             self.assertIs(links.resolve(guild, token), self.member)
-            links.exchange(guild, links.issue(USER))
+            links.exchange(guild, links.issue(GUILD, USER))
             self.assertIsNone(links.resolve(guild, token))
 
     async def test_invitation_expires_and_cannot_be_replayed(self):

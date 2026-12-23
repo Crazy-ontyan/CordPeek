@@ -29,7 +29,10 @@ struct ServerRecord: Codable, Equatable, Identifiable {
     var name: String { title.isEmpty ? (guild.isEmpty ? "Discord" : "Discord · …" + guild.suffix(5)) : title }
     var displayURL: String {
         guard let base else { return Destination(target)?.url.absoluteString ?? target }
-        return CloudKeychain.read(base)?.origin ?? base.deletingLastPathComponent().absoluteString
+        if let route = CloudKeychain.read(base) { return route.origin }
+        var root = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        root?.path = ""
+        return root?.string ?? ""
     }
 
     // Changes to the bot's permissions must not silently unsubscribe this device.

@@ -4,10 +4,11 @@ import WidgetKit
 struct InboxPreview: View {
     let l: DisplayLanguage
     let book: ServerBook
+    var limit = 3
     @State private var feed = InboxFeed()
     @State private var fetched = Date()
     var body: some View {
-        InboxCard(feed: feed, fetched: fetched, l: l)
+        InboxCard(feed: feed, fetched: fetched, l: l, limit: limit)
             .allowsHitTesting(false)
             .task(id: book.servers) {
                 let result = await InboxFeed.load(book.servers)

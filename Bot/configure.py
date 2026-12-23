@@ -24,7 +24,8 @@ def main():
         raise SystemExit("Use a dedicated HTTPS hostname without path, port or credentials.")
     inbox = input("Enable channel inbox? Requires Message Content Intent [y/N]: ").lower().strip() == "y"
     channels = input("Allowed channel IDs, comma-separated (blank for all eligible channels): ").strip() if inbox else ""
-    guild = input("Discord server ID: ").strip()
+    guild = input("Primary Discord server ID: ").strip()
+    discover = input("Share all joined servers with every paired device? [y/N]: ").strip().lower() == "y"
     try:
         settings = Settings.parse(guild, inbox=inbox, channels=channels)
     except ValueError as error:
@@ -47,6 +48,7 @@ def main():
     path = Path("/etc/cordpeek.env")
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
         file.write(f"DISCORD_TOKEN={token}\nGUILD_ID={settings.guild}\n")
+        file.write(f"DISCOVER_GUILDS={int(discover)}\n")
         file.write(f"INBOX_ENABLED={int(inbox)}\nINBOX_CHANNEL_IDS={','.join(map(str,settings.channels))}\n")
     os.replace(file.name, path)
     subprocess.run(["systemctl", "daemon-reload"], check=True)

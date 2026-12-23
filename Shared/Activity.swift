@@ -264,7 +264,7 @@ struct Profile {
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else { return nil }
         return url
     }
-    static func fetch(_ raw: String, source: String = "") async -> Profile {
+    static func fetch(_ raw: String, source: String = "", artwork: Bool = true) async -> Profile {
         let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard validID(id) else {
             return Profile(problem: .invalid)
@@ -283,6 +283,7 @@ struct Profile {
             guard let p = try JSONDecoder().decode(Response.self, from: data).data?.excluding(.current),
                   p.discord_user.id == id else { return Profile(problem: .failed) }
             let now = Date()
+            if !artwork { return Profile(presence: p) }
             let visible = p.display(at: now)
             // Keep the art tied to the track even when another activity expires.
             let urls = Set(visible.games.prefix(2).compactMap(\.artworkURL)

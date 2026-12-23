@@ -339,6 +339,24 @@ struct Check {
         let key = String(repeating: "a", count: 64)
         let route = CloudRoute(origin: "https://bot.example.workers.dev", key: key)
         let original = URLRequest(url: base.appendingPathComponent("guilds/123456789012345678"))
+        let directory = route.request(URLRequest(url: base.appendingPathComponent("servers")))!
+        precondition(directory.value(forHTTPHeaderField: "X-CordPeek-Member") == nil)
+        let extra = JoinedServer(id: "234567890123456789", name: "Second", primary: false)
+        let scoped = extra.base(base)
+        let api = scoped.appendingPathComponent("guilds").absoluteString
+        let users = scoped.appendingPathComponent("users").absoluteString
+        precondition(CloudRoute.storageAccount(scoped) != CloudRoute.storageAccount(base))
+        precondition(CloudRoute.storageAccount(scoped.appendingPathComponent("inbox/123456789012345678")) == CloudRoute.storageAccount(scoped))
+        precondition(BotConfig.linked(serverSource: api, source: users))
+        precondition(!BotConfig.linked(serverSource: api, source: base.appendingPathComponent("users").absoluteString))
+        let change = LiveRefresh.url(users, after: String(repeating: "a", count: 24))!
+        precondition(route.request(URLRequest(url: change))?.url?.path == scoped.path + "/changes/users")
+        var verified = route
+        verified.member = MemberGrant(id: "123456789012345678", key: key, guild_id: extra.id)
+        let scopedConfig = URLRequest(url: scoped.appendingPathComponent("config"))
+        precondition(verified.request(scopedConfig)?.value(forHTTPHeaderField: "X-CordPeek-Member") != nil)
+        verified.member = MemberGrant(id: "123456789012345678", key: key, guild_id: "123456789012345678")
+        precondition(verified.request(scopedConfig) == nil)
         let cloud = route.request(original)!
         precondition(cloud.url?.host == "bot.example.workers.dev")
         precondition(cloud.value(forHTTPHeaderField: "Authorization") == "Bearer " + key)
@@ -564,22 +582,39 @@ struct Check {
     static func checkRotation() {
         let now = Date()
         let ids = ["a", "b", "c", "d"]
-        let active: Set<String> = ["b", "c"]
-        let cycle = FavoriteRotation.cycle(favorites: ids, online: active, at: now, previous: nil)
+        let active: [String: FavoritePriority] = ["a": .offline, "b": .online, "c": .online, "d": .offline]
+        let cycle = FavoriteRotation.cycle(favorites: ids, priorities: active, at: now, previous: nil)
         let plan = cycle.upcoming(at: now)
-        precondition(Set(plan.prefix(2)) == active && Set(plan.prefix(4)) == Set(ids))
+        precondition(Set(plan) == ["b", "c"])
         precondition(zip(plan, plan.dropFirst()).allSatisfy { $0.0 != $0.1 })
-        let repeated = FavoriteRotation.cycle(favorites: ids, online: active, at: now.addingTimeInterval(60), previous: cycle)
+        let repeated = FavoriteRotation.cycle(favorites: ids, priorities: active, at: now.addingTimeInterval(60), previous: cycle)
         precondition(repeated.upcoming(at: now.addingTimeInterval(60)) == plan)
         precondition(repeated.nextSwitch(after: now.addingTimeInterval(63)) == now.addingTimeInterval(300))
         precondition(repeated.nextSwitch(after: now.addingTimeInterval(300)) == now.addingTimeInterval(600))
         precondition(cycle.upcoming(at: now.addingTimeInterval(300)).first == plan[1])
-        let edited = FavoriteRotation.cycle(favorites: ["c"], online: [], at: now, previous: cycle)
+        let edited = FavoriteRotation.cycle(favorites: ["c"], priorities: [:], at: now, previous: cycle)
         precondition(Set(edited.upcoming(at: now)) == ["c"])
-        let empty = FavoriteRotation.cycle(favorites: [], online: [], at: now, previous: edited)
+        let empty = FavoriteRotation.cycle(favorites: [], priorities: [:], at: now, previous: edited)
         precondition(empty.upcoming(at: now).isEmpty)
-        let next = FavoriteRotation.cycle(favorites: ids, online: active, at: now.addingTimeInterval(1200), previous: cycle)
+        let next = FavoriteRotation.cycle(favorites: ids, priorities: active, at: now.addingTimeInterval(1200), previous: cycle)
         precondition(next.ids.first != plan[3])
+        let changed = FavoriteRotation.cycle(favorites: ids, priorities: ["a": .music, "b": .other, "c": .online, "d": .game],
+                                              at: now, previous: cycle)
+        precondition(changed.ids == ["d", "a", "b"])
+        let offline = FavoriteRotation.cycle(favorites: ids, priorities: ["a": .offline, "b": .offline], at: now, previous: changed)
+        precondition(Set(offline.ids) == ["a", "b"])
+        let music = ActivityHint(type: 0, name: "Apple Music", end: nil)
+        let game = ActivityHint(type: 0, name: "Game", end: nil)
+        let ended = ActivityHint(type: 2, name: "Spotify", end: 1)
+        let status = ActivityHint(type: 4, name: "Status", end: nil)
+        let stream = ActivityHint(type: 1, name: "Stream", end: nil)
+        func rank(_ hints: [ActivityHint], hide: String = "") -> FavoritePriority {
+            .rank(online: true, hints: hints, at: now, filter: ActivityFilter(hide))
+        }
+        precondition(rank([music, game]) == .game)
+        precondition(rank([music, game], hide: "Game") == .music)
+        precondition(rank([status, ended, stream]) == .other)
+        precondition(rank([status, ended]) == .online)
     }
 
     static func checkMusicReload() {

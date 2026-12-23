@@ -115,6 +115,21 @@ struct BotSetup: View {
     @Binding var book: ServerBook
     var existing: ServerRecord?
     @State private var address = ""
+    @State private var choices: [JoinedServer] = []
+    @State private var selected: JoinedServer?
+
+    private var connections: [ServerRecord] {
+        var seen = Set<String>()
+        return book.servers.filter { $0.bot && seen.insert($0.displayURL).inserted }
+    }
+
+    private func use(_ url: String) {
+        address = url
+        selected = nil
+        choices = []
+        error = ""
+        task = Task { await save() }
+    }
     @State private var redeemed: (url: String, route: CloudRoute)?
     @State private var title = ""
     @State private var filter = ""
@@ -156,15 +171,6 @@ struct BotSetup: View {
                     if record.title.isEmpty { record.title = peek.name }
                 }
             } else if let link = Registration(address), link.base.host != "discord.com" {
-                let guildAPI = link.base.appendingPathComponent("guilds").absoluteString
-                if let existing, existing.guildAPI != guildAPI {
-                    error = l("別の接続先は新しいサーバーとして追加してください。", "Add a different connection as a new server.")
-                    return
-                }
-                if book.servers.contains(where: { $0.id != record.id && $0.guildAPI == guildAPI }) {
-                    error = l("登録済みです。サーバー管理から編集してください。", "Already registered. Edit it in Manage Servers.")
-                    return
-                }
                 if link.invite != nil {
                     // A retry after a config timeout must not redeem the same single-use URL twice.
                     if let redeemed, redeemed.url == address {
@@ -175,7 +181,47 @@ struct BotSetup: View {
                         credential = route
                     }
                 }
-                let config = try await BotConfig.check(link.base, route: credential ?? CloudKeychain.read(link.base))
+                // Reuse this device’s pairing, never another server’s personal identity.
+                if credential == nil {
+                    let stored = connections.first { $0.displayURL == link.origin }?.base
+                    credential = CloudKeychain.read(link.base) ?? stored.flatMap { CloudKeychain.read($0) }
+                }
+                credential?.member = nil
+                var base = existing?.base ?? link.base
+                if let existing, existing.displayURL != link.origin {
+                    error = l("別の接続先は新しいサーバーとして追加してください。", "Add a different connection as a new server.")
+                    return
+                }
+                if existing == nil {
+                    if selected == nil {
+                        let directory = try await JoinedServer.list(link.base, route: credential)
+                        try Task.checkCancellation()
+                        if !directory.isEmpty {
+                            let added = Set(book.servers.filter(\.bot).map(\.guild))
+                            let available = directory.filter { !added.contains($0.id) }
+                            guard !available.isEmpty else {
+                                error = l("このBotのサーバーはすべて登録済みです。", "All servers on this bot are already added.")
+                                return
+                            }
+                            if directory.count > 1 || !available[0].primary {
+                                choices = available
+                                return
+                            }
+                            selected = available[0]
+                        }
+                    }
+                    if let selected { base = selected.base(link.base) }
+                }
+                let guildAPI = base.appendingPathComponent("guilds").absoluteString
+                if book.servers.contains(where: { $0.id != record.id && $0.guildAPI == guildAPI }) {
+                    error = l("登録済みです。サーバー管理から編集してください。", "Already registered. Edit it in Manage Servers.")
+                    return
+                }
+                let config = try await BotConfig.check(base, route: credential)
+                guard selected == nil || selected?.id == config.guild_id else { throw BotConfig.Failure.incompatible }
+                if let grant = CloudKeychain.read(base)?.member, grant.guild_id == config.guild_id {
+                    credential?.member = grant
+                }
                 record.target = config.guild_id
                 record.guildAPI = guildAPI
                 record.shortcut = false
@@ -213,9 +259,40 @@ struct BotSetup: View {
     var body: some View {
         NavigationStack {
             Form {
+                if existing == nil && !connections.isEmpty && choices.isEmpty {
+                    Section(l("登録済みのBotから追加", "Add from a paired bot")) {
+                        ForEach(connections) { server in
+                            Button { use(server.displayURL) } label: {
+                                Label(server.name, systemImage: "server.rack")
+                            }
+                        }
+                    }
+                }
+                if !choices.isEmpty {
+                    Section(l("追加するサーバー", "Choose a server")) {
+                        ForEach(choices) { candidate in
+                            Button {
+                                selected = candidate
+                                task = Task { await save() }
+                            } label: {
+                                HStack {
+                                    Text(verbatim: candidate.name)
+                                    Spacer()
+                                    if choices.filter({ $0.name == candidate.name }).count > 1 {
+                                        Text("…\(String(candidate.id.suffix(5)))").foregroundStyle(.secondary)
+                                    }
+                                    Image(systemName: "plus.circle")
+                                }
+                            }
+                        }
+                    }
+                }
                 Section {
                     TextField("https://…", text: $address).keyboardType(.URL)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
+                        .onChange(of: address) { _, _ in
+                            if !busy { selected = nil; choices = []; error = "" }
+                        }
                 } header: { Text(l("サーバーURL", "Server URL")) } footer: {
                     Text(l("管理者発行の登録用URL、BotのHTTPS URL、またはDiscordのチャンネルリンクを貼り付けます。Botトークンは入力しないでください。",
                            "Paste a registration URL, bot HTTPS URL or Discord channel link. Never enter a bot token."))
@@ -242,7 +319,7 @@ struct BotSetup: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(existing == nil ? l("追加", "Add") : l("保存して選択", "Save & select")) {
                             task = Task { await save() }
-                        }.disabled(address.isEmpty || busy)
+                        }.disabled(address.isEmpty || busy || !choices.isEmpty)
                     }
                 }
         }
